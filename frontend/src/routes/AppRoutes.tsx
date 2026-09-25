@@ -1,0 +1,62 @@
+import { Route, Routes } from "react-router-dom";
+import { LoginPage } from "../pages/publico/LoginPage";
+import { CatalogoPage } from "../pages/publico/CatalogoPage";
+import { ServicioDetallePage } from "../pages/publico/ServicioDetallePage";
+import { SolicitarReservaPage } from "../pages/publico/SolicitarReservaPage";
+import { PanelPage } from "../pages/admin/PanelPage";
+import { ConductoresPage } from "../pages/admin/conductor/ConductoresPage";
+import { VehiculosPage } from "../pages/admin/vehiculo/VehiculosPage";
+import { LugaresPage } from "../pages/admin/lugar/LugaresPage";
+import { ServiciosPage } from "../pages/admin/servicio/ServiciosPage";
+import { ServicioFormPage } from "../pages/admin/servicio/ServicioFormPage";
+import { SolicitudesPage } from "../pages/admin/solicitud/SolicitudesPage";
+import { SolicitudDetallePage } from "../pages/admin/solicitud/SolicitudDetallePage";
+import { SolicitudNuevaPage } from "../pages/admin/solicitud/SolicitudNuevaPage";
+import { SolicitudEditarPage } from "../pages/admin/solicitud/SolicitudEditarPage";
+import { SolicitudSenarPage } from "../pages/admin/solicitud/SolicitudSenarPage";
+import { ViajesPage } from "../pages/admin/viaje/ViajesPage";
+import { ViajeDetallePage } from "../pages/admin/viaje/ViajeDetallePage";
+import { ReportesPage } from "../pages/admin/reporte/ReportesPage";
+import { PanelLayout } from "../layouts/PanelLayout";
+import { PublicoLayout } from "../layouts/PublicoLayout";
+import { ProtectedRoute } from "../components/ProtectedRoute";
+import { TrasladoDetallePage } from "../pages/publico/TrasladoDetallePage";
+import { SolicitarTrasladoPage } from "../pages/publico/SolicitarTrasladoPage";
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<PublicoLayout />}>
+        <Route path="/" element={<CatalogoPage />} />
+        <Route path="/excursiones/:id" element={<ServicioDetallePage />} />
+        <Route path="/excursiones/:id/reservar" element={<SolicitarReservaPage />} />
+        <Route path="/traslados/:id" element={<TrasladoDetallePage />} />
+        <Route path="/traslados/:id/reservar" element={<SolicitarTrasladoPage />} />
+      </Route>
+      <Route path="/login" element={<LoginPage />} />
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<PanelLayout />}>
+          <Route path="/panel" element={<PanelPage />} />
+          <Route path="/panel/conductores" element={<ConductoresPage />} />
+          <Route path="/panel/vehiculos" element={<VehiculosPage />} />
+          <Route path="/panel/lugares" element={<LugaresPage />} />
+          <Route path="/panel/servicios" element={<ServiciosPage />} />
+          <Route path="/panel/servicios/nuevo" element={<ServicioFormPage />} />
+          <Route path="/panel/servicios/:id/editar" element={<ServicioFormPage />} />
+          <Route path="/panel/solicitudes" element={<SolicitudesPage />} />
+          <Route path="/panel/solicitudes/nueva" element={<SolicitudNuevaPage />} />
+          <Route path="/panel/solicitudes/:id/editar" element={<SolicitudEditarPage />} />
+          <Route path="/panel/solicitudes/:id/senar" element={<SolicitudSenarPage />} />
+          <Route path="/panel/solicitudes/:id" element={<SolicitudDetallePage />} />
+          <Route path="/panel/viajes" element={<ViajesPage />} />
+          <Route path="/panel/viajes/:id" element={<ViajeDetallePage />} />
+
+          <Route element={<ProtectedRoute roles={["PROPIETARIO"]} />}>
+            <Route path="/panel/reportes" element={<ReportesPage />} />
+          </Route>
+        </Route>
+      </Route>
+    </Routes>
+  );
+}
