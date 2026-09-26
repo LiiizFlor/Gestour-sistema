@@ -1,0 +1,354 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RolUsuario {
+  PROPIETARIO
+  ADMINISTRATIVO
+}
+
+enum TipoVehiculo {
+  AUTO
+  CAMIONETA
+  MINIBUS
+  TRAFIC
+}
+
+enum TipoServicio {
+  EXCURSION
+  TRASLADO
+}
+
+enum NivelDificultad {
+  FACIL
+  MODERADA
+  DIFICIL
+}
+
+enum EstadoSolicitud {
+  PENDIENTE
+  COTIZADA
+  SENIADA
+  CONFIRMADA
+  CANCELADA
+}
+
+enum OrigenSolicitud {
+  WEB
+  WHATSAPP
+  TELEFONO
+  PRESENCIAL
+}
+
+enum MotivoCancelacion {
+  DESISTIO
+  PRECIO
+  SIN_RESPUESTA
+  FECHA_VENCIDA
+  NO_SE_PRESENTO
+  OTRO
+}
+
+enum Modalidad {
+  PRIVADA
+  COMPARTIDA
+}
+
+enum EstadoViaje {
+  PROGRAMADO
+  REALIZADO
+  CANCELADO
+}
+
+enum TipoPago {
+  SENIA
+  SALDO
+}
+
+model Usuario {
+  id           String     @id @default(uuid())
+  nombre       String
+  apellido     String
+  email        String     @unique
+  passwordHash String
+  rol          RolUsuario
+  activo       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  solicitudesCreadas      Solicitud[]
+  transicionesRegistradas HistorialEstadoSolicitud[]
+  pagosRegistrados        Pago[]
+
+  @@map("usuario")
+}
+
+model Pais {
+  id     String @id @default(uuid())
+  nombre String @unique
+
+  provincias               Provincia[]
+  pasajerosPorNacionalidad Pasajero[]  @relation("PasajeroNacionalidad")
+  pasajerosPorResidencia   Pasajero[]  @relation("PasajeroResidencia")
+
+  @@map("pais")
+}
+
+model Provincia {
+  id     String @id @default(uuid())
+  nombre String
+  paisId String
+
+  pais      Pais       @relation(fields: [paisId], references: [id])
+  pasajeros Pasajero[]
+
+  @@unique([nombre, paisId])
+  @@map("provincia")
+}
+
+model Vehiculo {
+  id                 String       @id @default(uuid())
+  dominio            String       @unique
+  marca              String
+  modelo             String
+  tipo               TipoVehiculo
+  capacidadPasajeros Int
+  fechaUltimoService DateTime?    @db.Date
+  activo             Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  asignaciones AsignacionVehiculo[]
+
+  @@map("vehiculo")
+}
+
+model Conductor {
+  id                  String    @id @default(uuid())
+  nombre              String
+  apellido            String
+  dni                 String    @unique
+  telefono            String
+  email               String?
+  tipoLicencia        String
+  vencimientoLicencia DateTime? @db.Date
+  activo              Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  asignaciones AsignacionVehiculo[]
+
+  @@map("conductor")
+}
+
+model Lugar {
+  id                     String   @id @default(uuid())
+  nombre                 String   @unique
+  provincia              String?
+  latitud                Decimal  @db.Decimal(9, 6)
+  longitud               Decimal  @db.Decimal(9, 6)
+  puedeSerOrigenODestino Boolean  @default(true)
+  puedeSerParada         Boolean  @default(true)
+  activo                 Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  serviciosComoOrigen  Servicio[] @relation("ServicioOrigen")
+  serviciosComoDestino Servicio[] @relation("ServicioDestino")
+  paradas              Parada[]
+
+  @@map("lugar")
+}
+
+model Servicio {
+  id                    String           @id @default(uuid())
+  nombre                String
+  descripcion           String
+  tipo                  TipoServicio
+  duracionMinutos       Int
+  nivelDificultad       NivelDificultad?
+  origenId              String
+  destinoId             String
+  recomendaciones       String[]
+  incluye               String[]
+  noIncluye             String[]
+  actividades           String[]
+  precaucionesSeguridad String[]
+  idiomas               String[]
+  puntoDeEncuentro      String?
+  activo                Boolean          @default(true)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  origen              Lugar               @relation("ServicioOrigen", fields: [origenId], references: [id])
+  destino             Lugar               @relation("ServicioDestino", fields: [destinoId], references: [id])
+  paradas             Parada[]
+  preguntasFrecuentes PreguntaFrecuente[]
+  imagenes            ImagenServicio[]
+  solicitudes         Solicitud[]
+  viajes              Viaje[]
+
+  @@map("servicio")
+}
+
+model Parada {
+  id         String @id @default(uuid())
+  servicioId String
+  lugarId    String
+  orden      Int
+
+  servicio Servicio @relation(fields: [servicioId], references: [id], onDelete: Cascade)
+  lugar    Lugar    @relation(fields: [lugarId], references: [id])
+
+  @@unique([servicioId, orden])
+  @@map("parada")
+}
+
+model PreguntaFrecuente {
+  id         String @id @default(uuid())
+  servicioId String
+  pregunta   String
+  respuesta  String
+  orden      Int
+
+  servicio Servicio @relation(fields: [servicioId], references: [id], onDelete: Cascade)
+
+  @@unique([servicioId, orden])
+  @@map("pregunta_frecuente")
+}
+
+model ImagenServicio {
+  id          String   @id @default(uuid())
+  servicioId  String
+  rutaArchivo String
+  orden       Int
+  esPortada   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  servicio Servicio @relation(fields: [servicioId], references: [id], onDelete: Cascade)
+
+  @@index([servicioId])
+  @@map("imagen_servicio")
+}
+
+model Solicitud {
+  id                String             @id @default(uuid())
+  codigo            String             @unique
+  servicioId        String
+  origen            OrigenSolicitud
+  estado            EstadoSolicitud    @default(PENDIENTE)
+  fechaTentativa    DateTime           @db.Date
+  cantidadPasajeros Int
+  modalidad         Modalidad?
+  montoCotizado     Decimal?           @db.Decimal(12, 2)
+  motivoCancelacion MotivoCancelacion?
+  creadaPorId       String?
+  viajeId           String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  servicio  Servicio                   @relation(fields: [servicioId], references: [id])
+  creadaPor Usuario?                   @relation(fields: [creadaPorId], references: [id])
+  viaje     Viaje?                     @relation(fields: [viajeId], references: [id])
+  pasajeros Pasajero[]
+  historial HistorialEstadoSolicitud[]
+  pagos     Pago[]
+
+  @@index([estado])
+  @@index([fechaTentativa])
+  @@index([viajeId])
+  @@map("solicitud")
+}
+
+model Pasajero {
+  id                    String   @id @default(uuid())
+  solicitudId           String
+  nombre                String
+  apellido              String
+  dni                   String
+  fechaNacimiento       DateTime @db.Date
+  telefono              String?
+  email                 String?
+  esTitular             Boolean  @default(false)
+  viaja                 Boolean  @default(true)
+  nacionalidadPaisId    String
+  residenciaPaisId      String
+  residenciaProvinciaId String?
+  createdAt             DateTime @default(now())
+
+  solicitud           Solicitud  @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  nacionalidadPais    Pais       @relation("PasajeroNacionalidad", fields: [nacionalidadPaisId], references: [id])
+  residenciaPais      Pais       @relation("PasajeroResidencia", fields: [residenciaPaisId], references: [id])
+  residenciaProvincia Provincia? @relation(fields: [residenciaProvinciaId], references: [id])
+
+  @@index([solicitudId])
+  @@map("pasajero")
+}
+
+model HistorialEstadoSolicitud {
+  id          String          @id @default(uuid())
+  solicitudId String
+  estado      EstadoSolicitud
+  usuarioId   String?
+  createdAt   DateTime        @default(now())
+
+  solicitud Solicitud @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  usuario   Usuario?  @relation(fields: [usuarioId], references: [id])
+
+  @@index([solicitudId])
+  @@map("historial_estado_solicitud")
+}
+
+model Pago {
+  id              String   @id @default(uuid())
+  solicitudId     String
+  tipo            TipoPago
+  monto           Decimal  @db.Decimal(12, 2)
+  fecha           DateTime @db.Date
+  registradoPorId String
+  createdAt       DateTime @default(now())
+
+  solicitud     Solicitud @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  registradoPor Usuario   @relation(fields: [registradoPorId], references: [id])
+
+  @@index([solicitudId])
+  @@map("pago")
+}
+
+model Viaje {
+  id            String      @id @default(uuid())
+  servicioId    String
+  fecha         DateTime    @db.Date
+  modalidad     Modalidad
+  estado        EstadoViaje @default(PROGRAMADO)
+  observaciones String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  servicio     Servicio             @relation(fields: [servicioId], references: [id])
+  solicitudes  Solicitud[]
+  asignaciones AsignacionVehiculo[]
+
+  @@index([servicioId, fecha])
+  @@index([estado, fecha])
+  @@map("viaje")
+}
+
+model AsignacionVehiculo {
+  id          String @id @default(uuid())
+  viajeId     String
+  vehiculoId  String
+  conductorId String
+
+  viaje     Viaje     @relation(fields: [viajeId], references: [id], onDelete: Cascade)
+  vehiculo  Vehiculo  @relation(fields: [vehiculoId], references: [id])
+  conductor Conductor @relation(fields: [conductorId], references: [id])
+
+  @@unique([viajeId, vehiculoId])
+  @@map("asignacion_vehiculo")
+}
