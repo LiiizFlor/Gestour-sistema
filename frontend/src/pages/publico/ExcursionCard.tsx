@@ -1,4 +1,4 @@
-import { ImageOff } from "lucide-react";
+import { Compass, ImageOff } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ServicioResumenFila } from "../../types/servicio";
 import { formatDuracion } from "../../utils/duracion";
@@ -11,55 +11,45 @@ export function ExcursionCard({ servicio }: { servicio: ServicioResumenFila }) {
   return (
     <Link
       to={`/excursiones/${servicio.id}`}
-      className="group block overflow-hidden rounded-xl border border-outline-variant/50 bg-surface-container-lowest shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col"
+      className="group block overflow-hidden rounded-xl border border-gray-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
     >
-      {/* Imagen */}
-      <div className="relative h-64 overflow-hidden bg-surface-container">
+      <div className="relative aspect-[4/3] overflow-hidden bg-gray-100">
         {portada ? (
           <img
             src={urlImagen(portada.rutaArchivo)}
             alt=""
-            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-outline-variant">
+          <div className="flex h-full w-full items-center justify-center text-gray-300">
             <ImageOff size={32} aria-hidden="true" />
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-
-        {/* Badges sobre la imagen */}
-        <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-          {servicio.nivelDificultad && <DificultadBadge nivel={servicio.nivelDificultad} />}
-          <span className="rounded-full px-3 py-1 font-label-sm text-label-sm bg-surface-container-lowest/90 text-on-surface flex items-center gap-1 backdrop-blur-sm font-semibold">
-            <span className="material-symbols-outlined text-[15px]">schedule</span>
-            {formatDuracion(servicio.duracionMinutos)}
-          </span>
-        </div>
-
-        {/* Título sobre la imagen */}
-        <div className="absolute bottom-4 left-4 right-4 text-white">
-          <span className="font-label-sm text-label-sm uppercase text-secondary-fixed tracking-wider block text-[10px]">
-            {servicio.origen.nombre}
-          </span>
-          <h3 className="font-headline-sm text-headline-sm text-white">{servicio.nombre}</h3>
-        </div>
+        
+        {/* Etiqueta flotante indicando que es una excursión con su respectivo ícono */}
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-gray-900 shadow-sm backdrop-blur-sm">
+          <Compass size={14} className="text-orange-600" aria-hidden="true" />
+          Excursión
+        </span>
       </div>
 
-      {/* Cuerpo */}
-      <div className="p-6 flex-1 flex flex-col justify-between">
-        <p className="font-body-md text-body-md text-on-surface-variant mb-6 line-clamp-3">
-          {servicio.descripcion ?? `${servicio.origen.nombre} → ${servicio.destino.nombre}`}
+      <div className="p-5">
+        {/* El título ahora cambia de color al pasar el cursor (group-hover) */}
+        <h3 className="font-volkhov text-lg font-semibold text-gray-900 transition-colors group-hover:text-orange-600">
+          {servicio.nombre}
+        </h3>
+        <p className="mt-1 text-sm text-gray-500">
+          {servicio.origen.nombre} → {servicio.destino.nombre}
         </p>
-        <div className="pt-4 border-t border-outline-variant/30 flex items-center justify-between mt-auto">
-          <span className="inline-flex items-center gap-1.5 text-body-sm text-on-surface-variant">
-            <span className="material-symbols-outlined text-primary text-[18px]">place</span>
-            {servicio.destino.nombre}
-          </span>
-          <span className="bg-secondary text-white font-title-md text-title-md px-4 py-2 rounded-lg shadow-sm flex items-center gap-1 text-[14px] group-hover:bg-[#8e3706] transition-colors">
-            <span>Ver detalle</span>
-            <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-          </span>
+
+        <div className="mt-3 flex items-center gap-2">
+          <span className="text-sm text-gray-600">{formatDuracion(servicio.duracionMinutos)}</span>
+          {servicio.nivelDificultad && (
+            <>
+              <span className="text-gray-300">·</span>
+              <DificultadBadge nivel={servicio.nivelDificultad} />
+            </>
+          )}
         </div>
       </div>
     </Link>

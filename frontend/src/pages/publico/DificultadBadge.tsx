@@ -1,9 +1,9 @@
 import { NivelDificultad } from "../../types/servicio";
 
 const ESTILOS: Record<NivelDificultad, string> = {
-  FACIL: "bg-[#EAF2ED] text-[#2D5A43]",
-  MODERADA: "bg-[#FEF3EB] text-[#C05621]",
-  DIFICIL: "bg-[#FDE8E8] text-[#BA1A1A]",
+  FACIL: "bg-emerald-50 text-emerald-700",
+  MODERADA: "bg-amber-50 text-amber-700",
+  DIFICIL: "bg-red-50 text-red-700",
 };
 
 export const ETIQUETAS_DIFICULTAD: Record<NivelDificultad, string> = {
@@ -15,7 +15,7 @@ export const ETIQUETAS_DIFICULTAD: Record<NivelDificultad, string> = {
 export function DificultadBadge({ nivel }: { nivel: NivelDificultad }) {
   return (
     <span
-      className={`rounded-full px-3 py-1 font-label-sm text-label-sm font-bold shadow-sm uppercase ${ESTILOS[nivel]}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${ESTILOS[nivel]}`}
     >
       {ETIQUETAS_DIFICULTAD[nivel]}
     </span>
