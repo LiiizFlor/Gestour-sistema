@@ -2,6 +2,7 @@ import { EstadoSolicitud, OrigenSolicitud, Prisma, Solicitud } from "@prisma/cli
 import { prisma } from "../../lib/prisma";
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import * as viajeService from "../viaje/viaje.service";
+import * as notificacionService from "../notificacion/notificacion.service";
 import {
   ActualizarSolicitudInput,
   CancelarSolicitudInput,
@@ -226,7 +227,23 @@ async function crearSolicitudBase(
     return solicitud.id;
   });
 
-  return getSolicitudById(solicitudId);
+  //return getSolicitudById(solicitudId);
+  const solicitud = await getSolicitudById(solicitudId);
+ 
+  // Notificación para el panel interno
+  const titular = solicitud.pasajeros.find((p) => p.esTitular);
+  const nombreTitular = titular
+    ? `${titular.nombre} ${titular.apellido}`
+    : "Turista";
+ 
+  await notificacionService.crearNotificacion({
+    tipo: "NUEVA_SOLICITUD",
+    titulo: `Nueva solicitud: ${solicitud.codigo}`,
+    mensaje: `${nombreTitular} solicitó "${solicitud.servicio.nombre}" para el ${new Date(solicitud.fechaTentativa).toLocaleDateString("es-AR")} — ${solicitud.cantidadPasajeros} pasajero${solicitud.cantidadPasajeros === 1 ? "" : "s"}.`,
+    solicitudId: solicitud.id,
+  });
+ 
+  return solicitud;
 }
 
 export async function crearSolicitudPublica(

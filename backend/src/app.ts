@@ -13,6 +13,7 @@ import solicitudPublicoRoutes from "./modules/solicitud/solicitud.public.routes"
 import viajeRoutes from "./modules/viaje/viaje.routes";
 import reporteRoutes from "./modules/reporte/reporte.routes";
 import paisPublicoRoutes from "./modules/pais/pais.public.routes";
+import notificacionRoutes from "./modules/notificacion/notificacion.routes";
 
 export const app = express();
 
@@ -35,5 +36,5 @@ app.use("/api/publico/solicitudes", solicitudPublicoRoutes);
 app.use("/api/viajes", viajeRoutes);
 app.use("/api/reportes", reporteRoutes);
 app.use("/api/publico/paises", paisPublicoRoutes);
-
+app.use("/api/notificaciones", notificacionRoutes);
 app.use(errorMiddleware);

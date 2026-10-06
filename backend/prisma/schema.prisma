@@ -258,6 +258,7 @@ model Solicitud {
   pasajeros Pasajero[]
   historial HistorialEstadoSolicitud[]
   pagos     Pago[]
+  notificaciones Notificacion[]
 
   @@index([estado])
   @@index([fechaTentativa])
@@ -351,4 +352,19 @@ model AsignacionVehiculo {
 
   @@unique([viajeId, vehiculoId])
   @@map("asignacion_vehiculo")
+}
+
+
+model Notificacion {
+  id          String   @id @default(uuid())
+  tipo        String   // 'NUEVA_SOLICITUD', 'CAMBIO_ESTADO', etc.
+  titulo      String
+  mensaje     String
+  leida       Boolean  @default(false)
+  solicitudId String?
+  solicitud   Solicitud? @relation(fields: [solicitudId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([leida])
+  @@map("notificacion")
 }

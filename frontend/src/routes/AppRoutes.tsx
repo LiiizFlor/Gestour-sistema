@@ -22,6 +22,7 @@ import { PublicoLayout } from "../layouts/PublicoLayout";
 import { ProtectedRoute } from "../components/ProtectedRoute";
 import { TrasladoDetallePage } from "../pages/publico/TrasladoDetallePage";
 import { SolicitarTrasladoPage } from "../pages/publico/SolicitarTrasladoPage";
+import { NotificacionesPage } from "../pages/admin/notificacion/NotificacionesPage";
 
 export function AppRoutes() {
   return (
@@ -51,6 +52,7 @@ export function AppRoutes() {
           <Route path="/panel/solicitudes/:id" element={<SolicitudDetallePage />} />
           <Route path="/panel/viajes" element={<ViajesPage />} />
           <Route path="/panel/viajes/:id" element={<ViajeDetallePage />} />
+          <Route path="/panel/notificaciones" element={<NotificacionesPage />} />
 
           <Route element={<ProtectedRoute roles={["PROPIETARIO"]} />}>
             <Route path="/panel/reportes" element={<ReportesPage />} />
