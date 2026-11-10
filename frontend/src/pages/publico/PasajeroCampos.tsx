@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { ChangeEvent, FocusEvent, useEffect } from "react";
+import { DOCUMENTO_MAX, EMAIL_MAX, FECHA_NACIMIENTO_MINIMA, NOMBRE_MAX } from "@gestour/shared";
 import { Pais, Provincia } from "../../types/pais";
 import { FormField, inputClassName } from "./FormField";
 import { SelectPaisConBuscador } from "./SelectPaisConBuscador";
@@ -8,6 +9,8 @@ export interface PasajeroFormState {
   apellido: string;
   dni: string;
   fechaNacimiento: string;
+  /** El `<input type="date">` tiene una fecha a medio escribir (su valor llega vacío). */
+  fechaNacimientoIncompleta?: boolean;
   telefono: string;
   email: string;
   nacionalidadPaisId: string;
@@ -23,6 +26,7 @@ export function crearPasajeroVacio(esTitular: boolean): PasajeroFormState {
     apellido: "",
     dni: "",
     fechaNacimiento: "",
+    fechaNacimientoIncompleta: false,
     telefono: "",
     email: "",
     nacionalidadPaisId: "",
@@ -42,6 +46,8 @@ interface PasajeroCamposProps {
   valores: PasajeroFormState;
   errores: ErroresPasajero;
   onChange: (valores: PasajeroFormState) => void;
+  /** Se llama al salir de un campo, para mostrar desde ahí sus errores de dato incompleto. */
+  onBlurCampo?: (campo: keyof PasajeroFormState) => void;
   paises: Pais[];
   provinciasDelPais: Provincia[] | undefined;
   onNecesitaProvincias: (paisId: string) => void;
@@ -54,6 +60,7 @@ export function PasajeroCampos({
   valores,
   errores,
   onChange,
+  onBlurCampo,
   paises,
   provinciasDelPais,
   onNecesitaProvincias,
@@ -72,6 +79,34 @@ export function PasajeroCampos({
     onChange({ ...valores, [campo]: valor });
   }
 
+  function texto(campo: "nombre" | "apellido" | "dni" | "telefono" | "email") {
+    return {
+      value: valores[campo],
+      onChange: (event: ChangeEvent<HTMLInputElement>) => set(campo, event.target.value),
+      onBlur: () => onBlurCampo?.(campo),
+      "aria-invalid": !!errores[campo],
+      className: inputClassName(!!errores[campo]),
+    };
+  }
+
+  // Con una fecha a medio escribir el navegador deja el valor vacío y marca
+  // badInput: así se distingue "vacía" de "incompleta".
+  function actualizarFechaNacimiento(
+    event: ChangeEvent<HTMLInputElement> | FocusEvent<HTMLInputElement>,
+  ) {
+    const incompleta = event.target.validity.badInput;
+    if (
+      event.target.value !== valores.fechaNacimiento ||
+      incompleta !== !!valores.fechaNacimientoIncompleta
+    ) {
+      onChange({
+        ...valores,
+        fechaNacimiento: event.target.value,
+        fechaNacimientoIncompleta: incompleta,
+      });
+    }
+  }
+
   const requiereProvincia = provinciasDelPais !== undefined && provinciasDelPais.length > 0;
 
   return (
@@ -87,9 +122,9 @@ export function PasajeroCampos({
           <input
             id={`${idPrefix}-nombre`}
             type="text"
-            value={valores.nombre}
-            onChange={(event) => set("nombre", event.target.value)}
-            className={inputClassName(!!errores.nombre)}
+            autoComplete={mostrarContacto ? "given-name" : "off"}
+            maxLength={NOMBRE_MAX}
+            {...texto("nombre")}
           />
         </FormField>
 
@@ -97,9 +132,9 @@ export function PasajeroCampos({
           <input
             id={`${idPrefix}-apellido`}
             type="text"
-            value={valores.apellido}
-            onChange={(event) => set("apellido", event.target.value)}
-            className={inputClassName(!!errores.apellido)}
+            autoComplete={mostrarContacto ? "family-name" : "off"}
+            maxLength={NOMBRE_MAX}
+            {...texto("apellido")}
           />
         </FormField>
 
@@ -107,9 +142,9 @@ export function PasajeroCampos({
           <input
             id={`${idPrefix}-dni`}
             type="text"
-            value={valores.dni}
-            onChange={(event) => set("dni", event.target.value)}
-            className={inputClassName(!!errores.dni)}
+            autoComplete="off"
+            maxLength={DOCUMENTO_MAX}
+            {...texto("dni")}
           />
         </FormField>
 
@@ -121,9 +156,15 @@ export function PasajeroCampos({
           <input
             id={`${idPrefix}-fechaNacimiento`}
             type="date"
+            min={FECHA_NACIMIENTO_MINIMA}
             max={fechaMaximaNacimiento}
             value={valores.fechaNacimiento}
-            onChange={(event) => set("fechaNacimiento", event.target.value)}
+            onChange={actualizarFechaNacimiento}
+            onBlur={(event) => {
+              actualizarFechaNacimiento(event);
+              onBlurCampo?.("fechaNacimiento");
+            }}
+            aria-invalid={!!errores.fechaNacimiento}
             className={inputClassName(!!errores.fechaNacimiento)}
           />
         </FormField>
@@ -134,9 +175,8 @@ export function PasajeroCampos({
               <input
                 id={`${idPrefix}-telefono`}
                 type="tel"
-                value={valores.telefono}
-                onChange={(event) => set("telefono", event.target.value)}
-                className={inputClassName(!!errores.telefono)}
+                autoComplete="tel"
+                {...texto("telefono")}
               />
             </FormField>
 
@@ -144,9 +184,9 @@ export function PasajeroCampos({
               <input
                 id={`${idPrefix}-email`}
                 type="email"
-                value={valores.email}
-                onChange={(event) => set("email", event.target.value)}
-                className={inputClassName(!!errores.email)}
+                autoComplete="email"
+                maxLength={EMAIL_MAX}
+                {...texto("email")}
               />
             </FormField>
           </>
@@ -162,6 +202,7 @@ export function PasajeroCampos({
             paises={paises}
             value={valores.nacionalidadPaisId}
             onChange={(paisId) => set("nacionalidadPaisId", paisId)}
+            onBlur={() => onBlurCampo?.("nacionalidadPaisId")}
             hasError={!!errores.nacionalidadPaisId}
           />
         </FormField>
@@ -175,7 +216,10 @@ export function PasajeroCampos({
             id={`${idPrefix}-residenciaPais`}
             paises={paises}
             value={valores.residenciaPaisId}
-            onChange={(paisId) => onChange({ ...valores, residenciaPaisId: paisId, residenciaProvinciaId: "" })}
+            onChange={(paisId) =>
+              onChange({ ...valores, residenciaPaisId: paisId, residenciaProvinciaId: "" })
+            }
+            onBlur={() => onBlurCampo?.("residenciaPaisId")}
             hasError={!!errores.residenciaPaisId}
           />
         </FormField>
@@ -190,6 +234,8 @@ export function PasajeroCampos({
               id={`${idPrefix}-residenciaProvincia`}
               value={valores.residenciaProvinciaId}
               onChange={(event) => set("residenciaProvinciaId", event.target.value)}
+              onBlur={() => onBlurCampo?.("residenciaProvinciaId")}
+              aria-invalid={!!errores.residenciaProvinciaId}
               className={inputClassName(!!errores.residenciaProvinciaId)}
             >
               <option value="">Seleccionar...</option>

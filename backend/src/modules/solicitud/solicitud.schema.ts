@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  camposSolicitudReserva,
+  crearSolicitudReservaSchema,
+  normalizarSolicitudReserva,
+  SolicitudReservaValidada,
+  validarSolicitudReserva,
+  z as zShared,
+} from "@gestour/shared";
 
 const emptyToUndefined = (val: unknown) => (val === "" || val === null ? undefined : val);
 
@@ -81,15 +89,40 @@ const camposComunesSolicitud = z.object({
   pasajeros: z.array(pasajeroInputSchema).min(1, "Debe haber al menos un pasajero"),
 });
 
-export const crearSolicitudPublicaSchema = camposComunesSolicitud.superRefine(
-  validarPasajerosYCantidad,
-);
+// La solicitud de reserva (formulario público y carga manual desde el panel)
+// se valida con el esquema compartido con el frontend. Se arma por request
+// porque la regla del DNI necesita saber cuál es el id de Argentina.
+function aNuevaSolicitud(datos: SolicitudReservaValidada) {
+  return {
+    ...datos,
+    fechaTentativa: new Date(datos.fechaTentativa),
+    pasajeros: datos.pasajeros.map((p) => ({
+      ...p,
+      fechaNacimiento: new Date(p.fechaNacimiento),
+      telefono: p.telefono ?? undefined,
+      email: p.email ?? undefined,
+    })),
+  };
+}
+
+export function crearSolicitudPublicaSchema(argentinaId: string | null) {
+  return crearSolicitudReservaSchema({ argentinaId }).transform(aNuevaSolicitud);
+}
 
 // El origen web lo fija el backend; acá el administrativo elige por cuál
 // canal llegó el cliente, y WEB queda afuera del enum a propósito.
-export const crearSolicitudManualSchema = camposComunesSolicitud
-  .extend({ origen: z.enum(["WHATSAPP", "TELEFONO", "PRESENCIAL"]) })
-  .superRefine(validarPasajerosYCantidad);
+const ORIGENES_MANUALES = ["WHATSAPP", "TELEFONO", "PRESENCIAL"] as const;
+
+export function crearSolicitudManualSchema(argentinaId: string | null) {
+  const opciones = { argentinaId };
+  return camposSolicitudReserva
+    .extend({ origen: zShared.enum(ORIGENES_MANUALES) })
+    .superRefine((datos, ctx) => validarSolicitudReserva(datos, ctx, opciones))
+    .transform((datos) => ({
+      ...aNuevaSolicitud(normalizarSolicitudReserva(datos, opciones)),
+      origen: datos.origen,
+    }));
+}
 
 export const actualizarSolicitudSchema = camposComunesSolicitud.superRefine(
   validarPasajerosYCantidad,
@@ -100,7 +133,9 @@ export const cotizarSolicitudSchema = z.object({
     .number()
     .positive("El monto cotizado debe ser positivo")
     .refine(tieneDosDecimales, "El monto cotizado admite hasta dos decimales"),
-  modalidad: z.enum(["PRIVADA", "COMPARTIDA"]),
+  modalidad: z.enum(["PRIVADA", "COMPARTIDA"], {
+    errorMap: () => ({ message: "Seleccioná una modalidad" }),
+  }),
 });
 
 export const senarSolicitudSchema = z
@@ -183,8 +218,12 @@ export const listSolicitudesQuerySchema = z.object({
   ordenFecha: z.enum(["asc", "desc"]).default("desc"),
 });
 
-export type CrearSolicitudPublicaInput = z.infer<typeof crearSolicitudPublicaSchema>;
-export type CrearSolicitudManualInput = z.infer<typeof crearSolicitudManualSchema>;
+export type CrearSolicitudPublicaInput = zShared.output<
+  ReturnType<typeof crearSolicitudPublicaSchema>
+>;
+export type CrearSolicitudManualInput = zShared.output<
+  ReturnType<typeof crearSolicitudManualSchema>
+>;
 export type ActualizarSolicitudInput = z.infer<typeof actualizarSolicitudSchema>;
 export type CotizarSolicitudInput = z.infer<typeof cotizarSolicitudSchema>;
 export type CancelarSolicitudInput = z.infer<typeof cancelarSolicitudSchema>;

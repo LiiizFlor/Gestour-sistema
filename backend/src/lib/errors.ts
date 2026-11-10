@@ -4,6 +4,8 @@ export class AppError extends Error {
     public readonly status: number,
     public readonly code?: string,
     public readonly field?: string,
+    /** Errores por campo: { "pasajeros.0.nombre": "mensaje" }. */
+    public readonly fields?: Record<string, string>,
   ) {
     super(message);
     this.name = new.target.name;
@@ -11,8 +13,13 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message: string, code?: string, field?: string) {
-    super(message, 400, code, field);
+  constructor(
+    message: string,
+    code?: string,
+    field?: string,
+    fields?: Record<string, string>,
+  ) {
+    super(message, 400, code, field, fields);
   }
 }
 

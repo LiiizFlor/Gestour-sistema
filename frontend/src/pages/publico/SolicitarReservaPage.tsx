@@ -12,40 +12,24 @@ import { getServicioPublico } from "../../api/serviciosPublicos";
 import { listPaisesPublicos, listProvinciasPublicas } from "../../api/paisesPublicos";
 import { crearSolicitudPublica } from "../../api/solicitudesPublicas";
 import { ApiError } from "../../api/client";
+import { hoyLocal } from "@gestour/shared";
 import { ServicioDetalle } from "../../types/servicio";
 import { Pais, Provincia } from "../../types/pais";
-import { PasajeroSolicitudInput, SolicitudPublicaCreada } from "../../types/solicitud";
+import { SolicitudPublicaCreada } from "../../types/solicitud";
 import { formatDuracion } from "../../utils/duracion";
 import { urlImagen } from "../../utils/imagenes";
 import { buildWhatsappUrl } from "../../utils/whatsapp";
-import { FormField, inputClassName } from "./FormField";
-import {
-  crearPasajeroVacio,
-  ErroresPasajero,
-  PasajeroCampos,
-  PasajeroFormState,
-} from "./PasajeroCampos";
+import { FormularioReserva, useValidacionReserva } from "../../hooks/useValidacionReserva";
+import { crearPasajeroVacio, PasajeroCampos, PasajeroFormState } from "./PasajeroCampos";
 import { AcompanantesEditor } from "./AcompanantesEditor";
+import { DatosViajeCampos, DatosViajeValores } from "./DatosViajeCampos";
 
-function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function aPasajeroInput(p: PasajeroFormState): PasajeroSolicitudInput {
-  return {
-    nombre: p.nombre,
-    apellido: p.apellido,
-    dni: p.dni,
-    fechaNacimiento: p.fechaNacimiento,
-    telefono: p.telefono.trim() || undefined,
-    email: p.email.trim() || undefined,
-    esTitular: p.esTitular,
-    viaja: p.viaja,
-    nacionalidadPaisId: p.nacionalidadPaisId,
-    residenciaPaisId: p.residenciaPaisId,
-    residenciaProvinciaId: p.residenciaProvinciaId || null,
-  };
-}
+const DATOS_VIAJE_INICIALES: DatosViajeValores = {
+  fechaTentativa: "",
+  fechaTentativaIncompleta: false,
+  cantidadPasajeros: "1",
+  modalidad: "",
+};
 
 export function SolicitarReservaPage() {
   const { id } = useParams<{ id: string }>();
@@ -58,14 +42,10 @@ export function SolicitarReservaPage() {
   const [provinciasPorPais, setProvinciasPorPais] = useState<Record<string, Provincia[]>>({});
   const provinciasSolicitadas = useMemo(() => new Set<string>(), []);
 
-  const [fechaTentativa, setFechaTentativa] = useState("");
-  const [cantidadPasajeros, setCantidadPasajeros] = useState("1");
+  const [datosViaje, setDatosViaje] = useState<DatosViajeValores>(DATOS_VIAJE_INICIALES);
   const [titular, setTitular] = useState<PasajeroFormState>(() => crearPasajeroVacio(true));
   const [acompanantes, setAcompanantes] = useState<PasajeroFormState[]>([]);
 
-  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({});
-  const [erroresTitular, setErroresTitular] = useState<ErroresPasajero>({});
-  const [erroresAcompanantes, setErroresAcompanantes] = useState<ErroresPasajero[]>([]);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -108,67 +88,31 @@ export function SolicitarReservaPage() {
       });
   }
 
-  const cantidadDeclarada = Number(cantidadPasajeros) || 0;
+  const argentinaId = paises.find((pais) => pais.nombre === "Argentina")?.id ?? null;
+  const form = useMemo<FormularioReserva>(
+    () => ({ servicioId: id ?? "", ...datosViaje, titular, acompanantes }),
+    [id, datosViaje, titular, acompanantes],
+  );
+  const validacion = useValidacionReserva(form, argentinaId);
+
+  const cantidadDeclarada = Number(datosViaje.cantidadPasajeros) || 0;
   const cantidadQueViajan = (titular.viaja ? 1 : 0) + acompanantes.length;
   const coincideCantidad = cantidadDeclarada > 0 && cantidadQueViajan === cantidadDeclarada;
 
-  function limpiarErrores() {
-    setErroresCampos({});
-    setErroresTitular({});
-    setErroresAcompanantes([]);
-    setErrorGeneral(null);
-  }
-
-  function aplicarErrorBackend(field: string | undefined, message: string) {
-    if (!field) {
-      setErrorGeneral(message);
-      return;
-    }
-
-    const partes = field.split(".");
-
-    if (partes[0] === "pasajeros" && partes.length >= 2 && !Number.isNaN(Number(partes[1]))) {
-      const indice = Number(partes[1]);
-      const subcampo = (partes[2] ?? "_general") as keyof ErroresPasajero;
-
-      if (indice === 0) {
-        setErroresTitular((prev) => ({ ...prev, [subcampo]: message }));
-      } else {
-        setErroresAcompanantes((prev) => {
-          const copia = [...prev];
-          copia[indice - 1] = { ...(copia[indice - 1] ?? {}), [subcampo]: message };
-          return copia;
-        });
-      }
-      return;
-    }
-
-    if (partes[0] === "pasajeros") {
-      setErrorGeneral(message);
-      return;
-    }
-
-    setErroresCampos((prev) => ({ ...prev, [field]: message }));
-    setErrorGeneral("Revisá los datos marcados en el formulario.");
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!servicio || !coincideCantidad || isSubmitting) return;
+    if (!servicio || !validacion.esValido || isSubmitting) return;
 
-    limpiarErrores();
+    setErrorGeneral(null);
     setIsSubmitting(true);
     try {
-      const { solicitud } = await crearSolicitudPublica({
-        servicioId: servicio.id,
-        fechaTentativa,
-        cantidadPasajeros: cantidadDeclarada,
-        pasajeros: [titular, ...acompanantes].map(aPasajeroInput),
-      });
+      const { solicitud } = await crearSolicitudPublica(validacion.payload);
       setSolicitudCreada(solicitud);
     } catch (err) {
       if (err instanceof ApiError) {
-        aplicarErrorBackend(err.field, err.message);
+        const fields = err.fields ?? (err.field ? { [err.field]: err.message } : null);
+        const sinCampo = fields ? validacion.aplicarErroresServidor(fields) : [err.message];
+        setErrorGeneral(sinCampo[0] ?? "Revisá los datos marcados en el formulario.");
       } else {
         setErrorGeneral("No se pudo enviar la solicitud. Probá de nuevo en unos minutos.");
       }
@@ -286,39 +230,13 @@ export function SolicitarReservaPage() {
       <form onSubmit={handleSubmit} className="mt-8 space-y-10" noValidate>
         <section>
           <h2 className="text-lg font-semibold text-gray-900">Datos del viaje</h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField
-              id="fechaTentativa"
-              label="Fecha tentativa"
-              error={erroresCampos.fechaTentativa}
-            >
-              <input
-                id="fechaTentativa"
-                type="date"
-                required
-                min={hoyISO()}
-                value={fechaTentativa}
-                onChange={(event) => setFechaTentativa(event.target.value)}
-                className={inputClassName(!!erroresCampos.fechaTentativa)}
-              />
-            </FormField>
-
-            <FormField
-              id="cantidadPasajeros"
-              label="Cantidad de pasajeros"
-              error={erroresCampos.cantidadPasajeros}
-            >
-              <input
-                id="cantidadPasajeros"
-                type="number"
-                required
-                min={1}
-                max={60}
-                value={cantidadPasajeros}
-                onChange={(event) => setCantidadPasajeros(event.target.value)}
-                className={inputClassName(!!erroresCampos.cantidadPasajeros)}
-              />
-            </FormField>
+          <div className="mt-4">
+            <DatosViajeCampos
+              valores={datosViaje}
+              onChange={setDatosViaje}
+              errorDe={validacion.errorDe}
+              onBlurCampo={validacion.tocar}
+            />
           </div>
           <p className="mt-3 text-sm text-gray-500">
             La fecha es tentativa: la agencia te va a contactar por WhatsApp para confirmar
@@ -332,13 +250,14 @@ export function SolicitarReservaPage() {
             <PasajeroCampos
               idPrefix="titular"
               valores={titular}
-              errores={erroresTitular}
+              errores={validacion.erroresPasajero("titular")}
               onChange={setTitular}
+              onBlurCampo={(campo) => validacion.tocar(`titular.${campo}`)}
               paises={paises}
               provinciasDelPais={provinciasPorPais[titular.residenciaPaisId]}
               onNecesitaProvincias={asegurarProvincias}
               mostrarContacto
-              fechaMaximaNacimiento={hoyISO()}
+              fechaMaximaNacimiento={hoyLocal()}
             />
           </div>
 
@@ -347,10 +266,16 @@ export function SolicitarReservaPage() {
               type="checkbox"
               checked={titular.viaja}
               onChange={(event) => setTitular({ ...titular, viaja: event.target.checked })}
+              aria-describedby={validacion.errorDe("titular.viaja") ? "titular-viaja-error" : undefined}
               className="h-4 w-4 rounded border-gray-300 text-orange-500 focus-visible:ring-2 focus-visible:ring-gray-900"
             />
             El titular viaja
           </label>
+          {validacion.errorDe("titular.viaja") && (
+            <p id="titular-viaja-error" role="alert" className="mt-1.5 text-xs text-red-600">
+              {validacion.errorDe("titular.viaja")}
+            </p>
+          )}
         </section>
 
         <section>
@@ -359,13 +284,20 @@ export function SolicitarReservaPage() {
             <AcompanantesEditor
               acompanantes={acompanantes}
               onChange={setAcompanantes}
-              errores={erroresAcompanantes}
+              errores={acompanantes.map((_, i) => validacion.erroresPasajero(`acompanantes.${i}`))}
+              onBlurCampo={(index, campo) => validacion.tocar(`acompanantes.${index}.${campo}`)}
+              maximo={validacion.maximoAcompanantes}
               paises={paises}
               provinciasPorPais={provinciasPorPais}
               onNecesitaProvincias={asegurarProvincias}
-              fechaMaximaNacimiento={hoyISO()}
+              fechaMaximaNacimiento={hoyLocal()}
             />
           </div>
+          {validacion.errorDe("acompanantes") && (
+            <p role="alert" className="mt-2 text-xs text-red-600">
+              {validacion.errorDe("acompanantes")}
+            </p>
+          )}
         </section>
 
         <div
@@ -383,7 +315,7 @@ export function SolicitarReservaPage() {
 
         <button
           type="submit"
-          disabled={!coincideCantidad || isSubmitting}
+          disabled={!validacion.esValido || isSubmitting}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-orange-500 text-base font-medium text-white outline-none transition-colors hover:bg-orange-600 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmitting && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}

@@ -18,7 +18,7 @@ export function errorMiddleware(
 ): void {
   if (err instanceof AppError) {
     res.status(err.status).json({
-      error: { message: err.message, code: err.code, field: err.field },
+      error: { message: err.message, code: err.code, field: err.field, fields: err.fields },
     });
     return;
   }

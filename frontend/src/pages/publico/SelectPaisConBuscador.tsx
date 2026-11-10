@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { FocusEvent, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { Pais } from "../../types/pais";
 import { inputClassName } from "./FormField";
+
+// País de la tabla para quien no encuentra el suyo en la lista.
+const NOMBRE_OTRO = "Otro";
 
 interface SelectPaisConBuscadorProps {
   id: string;
   paises: Pais[];
   value: string;
   onChange: (paisId: string) => void;
+  /** Se llama cuando el foco sale del buscador y de su lista. */
+  onBlur?: () => void;
   hasError?: boolean;
   placeholder?: string;
 }
@@ -17,6 +22,7 @@ export function SelectPaisConBuscador({
   paises,
   value,
   onChange,
+  onBlur,
   hasError,
   placeholder = "Buscar país...",
 }: SelectPaisConBuscadorProps) {
@@ -25,6 +31,8 @@ export function SelectPaisConBuscador({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const paisSeleccionado = paises.find((pais) => pais.id === value) ?? null;
+  const paisOtro = paises.find((pais) => pais.nombre === NOMBRE_OTRO) ?? null;
+  const paisesDeLaLista = paises.filter((pais) => pais.nombre !== NOMBRE_OTRO);
 
   useEffect(() => {
     setQuery(paisSeleccionado ? paisSeleccionado.nombre : "");
@@ -45,8 +53,14 @@ export function SelectPaisConBuscador({
   }, [paisSeleccionado]);
 
   const coincidencias = query.trim()
-    ? paises.filter((pais) => pais.nombre.toLowerCase().includes(query.trim().toLowerCase()))
-    : paises;
+    ? paisesDeLaLista.filter((pais) =>
+        pais.nombre.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    : paisesDeLaLista;
+
+  // "Otro" va siempre al final, así aparece también cuando la búsqueda no
+  // encuentra ningún país.
+  const opciones = paisOtro ? [...coincidencias.slice(0, 150), paisOtro] : coincidencias.slice(0, 150);
 
   function seleccionar(pais: Pais) {
     onChange(pais.id);
@@ -54,8 +68,14 @@ export function SelectPaisConBuscador({
     setIsOpen(false);
   }
 
+  function handleBlur(event: FocusEvent<HTMLDivElement>) {
+    // Pasar del buscador a una opción de la lista no cuenta como salir.
+    if (containerRef.current?.contains(event.relatedTarget as Node | null)) return;
+    onBlur?.();
+  }
+
   return (
-    <div className="relative" ref={containerRef}>
+    <div className="relative" ref={containerRef} onBlur={handleBlur}>
       <div className="relative">
         <Search
           size={16}
@@ -68,6 +88,7 @@ export function SelectPaisConBuscador({
           role="combobox"
           aria-expanded={isOpen}
           aria-controls={`${id}-listado`}
+          aria-invalid={!!hasError}
           autoComplete="off"
           value={query}
           onFocus={() => setIsOpen(true)}
@@ -89,14 +110,14 @@ export function SelectPaisConBuscador({
           {coincidencias.length === 0 && (
             <li className="px-3 py-2 text-sm text-gray-500">Sin resultados</li>
           )}
-          {coincidencias.slice(0, 150).map((pais) => (
+          {opciones.map((pais) => (
             <li key={pais.id}>
               <button
                 type="button"
                 onClick={() => seleccionar(pais)}
                 className={`block w-full px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-gray-50 focus-visible:bg-gray-50 ${
                   pais.id === value ? "font-medium text-gray-900" : "text-gray-700"
-                }`}
+                } ${pais === paisOtro ? "border-t border-gray-100" : ""}`}
               >
                 {pais.nombre}
               </button>
