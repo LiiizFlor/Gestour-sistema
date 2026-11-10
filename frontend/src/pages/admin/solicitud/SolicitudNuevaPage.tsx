@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, Loader2, Users } from "lucide-react";
+import { hoyLocal } from "@gestour/shared";
 import * as solicitudesApi from "../../../api/solicitudes";
 import * as serviciosApi from "../../../api/servicios";
 import { listPaisesPublicos, listProvinciasPublicas } from "../../../api/paisesPublicos";
@@ -8,38 +9,26 @@ import { ApiError } from "../../../api/client";
 import { Breadcrumb } from "../../../components/Breadcrumb";
 import { ServicioResumenFila } from "../../../types/servicio";
 import { Pais, Provincia } from "../../../types/pais";
-import { OrigenSolicitudManual, PasajeroSolicitudInput } from "../../../types/solicitud";
+import { OrigenSolicitudManual } from "../../../types/solicitud";
+import { FormularioReserva, useValidacionReserva } from "../../../hooks/useValidacionReserva";
 import { FormField, inputClassName } from "../servicio/FormField";
 import {
   crearPasajeroVacio,
-  ErroresPasajero,
   PasajeroCampos,
   PasajeroFormState,
 } from "../../publico/PasajeroCampos";
 import { AcompanantesEditor } from "../../publico/AcompanantesEditor";
+import { DatosViajeCampos, DatosViajeValores } from "../../publico/DatosViajeCampos";
 import { ORIGEN_LABELS } from "./solicitud.labels";
 
 const ORIGENES_MANUALES: OrigenSolicitudManual[] = ["WHATSAPP", "TELEFONO", "PRESENCIAL"];
 
-function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function aPasajeroInput(p: PasajeroFormState): PasajeroSolicitudInput {
-  return {
-    nombre: p.nombre,
-    apellido: p.apellido,
-    dni: p.dni,
-    fechaNacimiento: p.fechaNacimiento,
-    telefono: p.telefono.trim() || undefined,
-    email: p.email.trim() || undefined,
-    esTitular: p.esTitular,
-    viaja: p.viaja,
-    nacionalidadPaisId: p.nacionalidadPaisId,
-    residenciaPaisId: p.residenciaPaisId,
-    residenciaProvinciaId: p.residenciaProvinciaId || null,
-  };
-}
+const DATOS_VIAJE_INICIALES: DatosViajeValores = {
+  fechaTentativa: "",
+  fechaTentativaIncompleta: false,
+  cantidadPasajeros: "1",
+  modalidad: "",
+};
 
 export function SolicitudNuevaPage() {
   const navigate = useNavigate();
@@ -53,14 +42,12 @@ export function SolicitudNuevaPage() {
 
   const [origen, setOrigen] = useState<OrigenSolicitudManual | "">("");
   const [servicioId, setServicioId] = useState("");
-  const [fechaTentativa, setFechaTentativa] = useState("");
-  const [cantidadPasajeros, setCantidadPasajeros] = useState("1");
+  const [datosViaje, setDatosViaje] = useState<DatosViajeValores>(DATOS_VIAJE_INICIALES);
   const [titular, setTitular] = useState<PasajeroFormState>(() => crearPasajeroVacio(true));
   const [acompanantes, setAcompanantes] = useState<PasajeroFormState[]>([]);
 
-  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({});
-  const [erroresTitular, setErroresTitular] = useState<ErroresPasajero>({});
-  const [erroresAcompanantes, setErroresAcompanantes] = useState<ErroresPasajero[]>([]);
+  const [origenTocado, setOrigenTocado] = useState(false);
+  const [servicioTocado, setServicioTocado] = useState(false);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -97,78 +84,40 @@ export function SolicitudNuevaPage() {
       });
   }
 
-  const cantidadDeclarada = Number(cantidadPasajeros) || 0;
+  const argentinaId = paises.find((pais) => pais.nombre === "Argentina")?.id ?? null;
+  const form = useMemo<FormularioReserva>(
+    () => ({ servicioId, ...datosViaje, titular, acompanantes }),
+    [servicioId, datosViaje, titular, acompanantes],
+  );
+  const validacion = useValidacionReserva(form, argentinaId);
+
+  const cantidadDeclarada = Number(datosViaje.cantidadPasajeros) || 0;
   const cantidadQueViajan = (titular.viaja ? 1 : 0) + acompanantes.length;
   const coincideCantidad = cantidadDeclarada > 0 && cantidadQueViajan === cantidadDeclarada;
 
-  function limpiarErrores() {
-    setErroresCampos({});
-    setErroresTitular({});
-    setErroresAcompanantes([]);
-    setErrorGeneral(null);
-  }
-
-  function aplicarErrorBackend(field: string | undefined, message: string) {
-    if (!field) {
-      setErrorGeneral(message);
-      return;
-    }
-
-    const partes = field.split(".");
-
-    if (partes[0] === "pasajeros" && partes.length >= 2 && !Number.isNaN(Number(partes[1]))) {
-      const indice = Number(partes[1]);
-      const subcampo = (partes[2] ?? "_general") as keyof ErroresPasajero;
-
-      if (indice === 0) {
-        setErroresTitular((prev) => ({ ...prev, [subcampo]: message }));
-      } else {
-        setErroresAcompanantes((prev) => {
-          const copia = [...prev];
-          copia[indice - 1] = { ...(copia[indice - 1] ?? {}), [subcampo]: message };
-          return copia;
-        });
-      }
-      return;
-    }
-
-    if (partes[0] === "pasajeros") {
-      setErrorGeneral(message);
-      return;
-    }
-
-    setErroresCampos((prev) => ({ ...prev, [field]: message }));
-    setErrorGeneral("Revisá los datos marcados en el formulario.");
-  }
+  const errorOrigen =
+    origenTocado && !origen ? "Seleccioná el canal por el que llegó el cliente" : undefined;
+  const errorServicio =
+    validacion.errorDe("servicioId") ??
+    (servicioTocado && !servicioId ? "Seleccioná el servicio" : undefined);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!coincideCantidad || isSubmitting) return;
+    if (!origen || !validacion.esValido || isSubmitting) return;
 
-    limpiarErrores();
-
-    if (!origen) {
-      setErrorGeneral("Seleccioná el canal por el que llegó el cliente.");
-      return;
-    }
-    if (!servicioId) {
-      setErroresCampos((prev) => ({ ...prev, servicioId: "Seleccioná el servicio" }));
-      return;
-    }
-
+    setErrorGeneral(null);
     setIsSubmitting(true);
     try {
       const { solicitud } = await solicitudesApi.createSolicitud({
         origen,
-        servicioId,
-        fechaTentativa,
-        cantidadPasajeros: cantidadDeclarada,
-        pasajeros: [titular, ...acompanantes].map(aPasajeroInput),
+        ...validacion.payload,
       });
       navigate(`/panel/solicitudes/${solicitud.id}`);
     } catch (err) {
       if (err instanceof ApiError) {
-        aplicarErrorBackend(err.field, err.message);
+        const fields = err.fields ?? (err.field ? { [err.field]: err.message } : null);
+        const sinCampo = fields ? validacion.aplicarErroresServidor(fields) : [err.message];
+        setErrorGeneral(sinCampo[0] ?? "Revisá los datos marcados en el formulario.");
       } else {
         setErrorGeneral("No se pudo crear la solicitud. Probá de nuevo en unos minutos.");
       }
@@ -221,12 +170,13 @@ export function SolicitudNuevaPage() {
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-gray-900">Canal de contacto</h2>
           <div className="mt-4 max-w-xs">
-            <FormField id="origen" label="¿Por dónde llegó el cliente?">
+            <FormField id="origen" label="¿Por dónde llegó el cliente?" error={errorOrigen}>
               <select
                 id="origen"
                 value={origen}
                 onChange={(event) => setOrigen(event.target.value as OrigenSolicitudManual)}
-                className={inputClassName(false)}
+                onBlur={() => setOrigenTocado(true)}
+                className={inputClassName(!!errorOrigen)}
               >
                 <option value="">Seleccionar...</option>
                 {ORIGENES_MANUALES.map((valor) => (
@@ -241,55 +191,32 @@ export function SolicitudNuevaPage() {
 
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-gray-900">Datos del viaje</h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField id="servicioId" label="Servicio" error={erroresCampos.servicioId}>
-              <select
-                id="servicioId"
-                value={servicioId}
-                onChange={(event) => setServicioId(event.target.value)}
-                className={inputClassName(!!erroresCampos.servicioId)}
-              >
-                <option value="">Seleccionar...</option>
-                {servicios.map((servicio) => (
-                  <option key={servicio.id} value={servicio.id}>
-                    {servicio.nombre}
-                  </option>
-                ))}
-              </select>
-            </FormField>
+          <div className="mt-4 space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField id="servicioId" label="Servicio" error={errorServicio}>
+                <select
+                  id="servicioId"
+                  value={servicioId}
+                  onChange={(event) => setServicioId(event.target.value)}
+                  onBlur={() => setServicioTocado(true)}
+                  className={inputClassName(!!errorServicio)}
+                >
+                  <option value="">Seleccionar...</option>
+                  {servicios.map((servicio) => (
+                    <option key={servicio.id} value={servicio.id}>
+                      {servicio.nombre}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
 
-            <FormField
-              id="fechaTentativa"
-              label="Fecha tentativa"
-              error={erroresCampos.fechaTentativa}
-            >
-              <input
-                id="fechaTentativa"
-                type="date"
-                required
-                min={hoyISO()}
-                value={fechaTentativa}
-                onChange={(event) => setFechaTentativa(event.target.value)}
-                className={inputClassName(!!erroresCampos.fechaTentativa)}
-              />
-            </FormField>
-
-            <FormField
-              id="cantidadPasajeros"
-              label="Cantidad de pasajeros"
-              error={erroresCampos.cantidadPasajeros}
-            >
-              <input
-                id="cantidadPasajeros"
-                type="number"
-                required
-                min={1}
-                max={60}
-                value={cantidadPasajeros}
-                onChange={(event) => setCantidadPasajeros(event.target.value)}
-                className={inputClassName(!!erroresCampos.cantidadPasajeros)}
-              />
-            </FormField>
+            <DatosViajeCampos
+              valores={datosViaje}
+              onChange={setDatosViaje}
+              errorDe={validacion.errorDe}
+              onBlurCampo={validacion.tocar}
+            />
           </div>
         </div>
 
@@ -299,13 +226,14 @@ export function SolicitudNuevaPage() {
             <PasajeroCampos
               idPrefix="titular"
               valores={titular}
-              errores={erroresTitular}
+              errores={validacion.erroresPasajero("titular")}
               onChange={setTitular}
+              onBlurCampo={(campo) => validacion.tocar(`titular.${campo}`)}
               paises={paises}
               provinciasDelPais={provinciasPorPais[titular.residenciaPaisId]}
               onNecesitaProvincias={asegurarProvincias}
               mostrarContacto
-              fechaMaximaNacimiento={hoyISO()}
+              fechaMaximaNacimiento={hoyLocal()}
             />
           </div>
 
@@ -314,10 +242,16 @@ export function SolicitudNuevaPage() {
               type="checkbox"
               checked={titular.viaja}
               onChange={(event) => setTitular({ ...titular, viaja: event.target.checked })}
+              aria-describedby={validacion.errorDe("titular.viaja") ? "titular-viaja-error" : undefined}
               className="h-4 w-4 rounded border-gray-300 text-orange-500 focus-visible:ring-2 focus-visible:ring-gray-900"
             />
             El titular viaja
           </label>
+          {validacion.errorDe("titular.viaja") && (
+            <p id="titular-viaja-error" role="alert" className="mt-1.5 text-xs text-red-600">
+              {validacion.errorDe("titular.viaja")}
+            </p>
+          )}
         </div>
 
         <div className="rounded-xl border border-gray-200 bg-white p-5">
@@ -326,13 +260,20 @@ export function SolicitudNuevaPage() {
             <AcompanantesEditor
               acompanantes={acompanantes}
               onChange={setAcompanantes}
-              errores={erroresAcompanantes}
+              errores={acompanantes.map((_, i) => validacion.erroresPasajero(`acompanantes.${i}`))}
+              onBlurCampo={(index, campo) => validacion.tocar(`acompanantes.${index}.${campo}`)}
+              maximo={validacion.maximoAcompanantes}
               paises={paises}
               provinciasPorPais={provinciasPorPais}
               onNecesitaProvincias={asegurarProvincias}
-              fechaMaximaNacimiento={hoyISO()}
+              fechaMaximaNacimiento={hoyLocal()}
             />
           </div>
+          {validacion.errorDe("acompanantes") && (
+            <p role="alert" className="mt-2 text-xs text-red-600">
+              {validacion.errorDe("acompanantes")}
+            </p>
+          )}
         </div>
 
         <div
@@ -359,7 +300,7 @@ export function SolicitudNuevaPage() {
           </button>
           <button
             type="submit"
-            disabled={!coincideCantidad || isSubmitting}
+            disabled={!origen || !validacion.esValido || isSubmitting}
             className="flex h-11 items-center gap-2 rounded-lg bg-orange-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-orange-600 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}

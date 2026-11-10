@@ -32,18 +32,20 @@ export interface PasajeroSolicitudInput {
   residenciaProvinciaId?: string | null;
 }
 
-export interface CrearSolicitudPublicaInput {
+export interface ActualizarSolicitudInput {
   servicioId: string;
   fechaTentativa: string;
   cantidadPasajeros: number;
   pasajeros: PasajeroSolicitudInput[];
 }
 
+export interface CrearSolicitudPublicaInput extends ActualizarSolicitudInput {
+  modalidad: ModalidadSolicitud | "";
+}
+
 export interface CrearSolicitudManualInput extends CrearSolicitudPublicaInput {
   origen: OrigenSolicitudManual;
 }
-
-export type ActualizarSolicitudInput = CrearSolicitudPublicaInput;
 
 export interface SolicitudPublicaCreada {
   id: string;

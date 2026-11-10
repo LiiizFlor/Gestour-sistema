@@ -18,7 +18,9 @@ interface CotizarModalProps {
 export function CotizarModal({ solicitud, onClose, onSaved }: CotizarModalProps) {
   const { showToast } = useToast();
   const [montoCotizado, setMontoCotizado] = useState("");
-  const [modalidad, setModalidad] = useState<ModalidadSolicitud | "">("");
+  // Precargada con la que eligió el turista; en solicitudes viejas viene vacía
+  // y hay que elegir una para poder cotizar.
+  const [modalidad, setModalidad] = useState<ModalidadSolicitud | "">(solicitud.modalidad ?? "");
   const [fieldErrors, setFieldErrors] = useState<{ montoCotizado?: string; modalidad?: string }>(
     {},
   );

@@ -1,5 +1,6 @@
 import {
   EstadoSolicitud,
+  ModalidadSolicitud,
   MotivoCancelacion,
   OrigenSolicitud,
   PasajeroDetalle,
@@ -18,6 +19,11 @@ export const ORIGEN_LABELS: Record<OrigenSolicitud, string> = {
   WHATSAPP: "WhatsApp",
   TELEFONO: "Teléfono",
   PRESENCIAL: "Presencial",
+};
+
+export const MODALIDAD_LABELS: Record<ModalidadSolicitud, string> = {
+  PRIVADA: "Privada",
+  COMPARTIDA: "Compartida",
 };
 
 export const MOTIVO_CANCELACION_LABELS: Record<MotivoCancelacion, string> = {

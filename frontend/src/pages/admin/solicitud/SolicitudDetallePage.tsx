@@ -12,7 +12,7 @@ import { Breadcrumb } from "../../../components/Breadcrumb";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { EstadoSolicitudBadge } from "./EstadoSolicitudBadge";
 import { OrigenBadge } from "./OrigenBadge";
-import { ESTADO_LABELS, MOTIVO_CANCELACION_LABELS } from "./solicitud.labels";
+import { ESTADO_LABELS, MODALIDAD_LABELS, MOTIVO_CANCELACION_LABELS } from "./solicitud.labels";
 import { ESTADO_VIAJE_LABELS } from "../viaje/viaje.labels";
 import { CotizarModal } from "./CotizarModal";
 import { CancelarModal } from "./CancelarModal";
@@ -215,6 +215,10 @@ export function SolicitudDetallePage() {
             <dd className="text-gray-900">{formatFecha(solicitud.fechaTentativa)}</dd>
             <dt className="text-gray-400">Cantidad de pasajeros</dt>
             <dd className="text-gray-900">{solicitud.cantidadPasajeros}</dd>
+            <dt className="text-gray-400">Modalidad solicitada</dt>
+            <dd className="text-gray-900">
+              {solicitud.modalidad ? MODALIDAD_LABELS[solicitud.modalidad] : "—"}
+            </dd>
             <dt className="text-gray-400">Origen</dt>
             <dd>
               <OrigenBadge origen={solicitud.origen} />
@@ -223,10 +227,6 @@ export function SolicitudDetallePage() {
               <>
                 <dt className="text-gray-400">Monto cotizado</dt>
                 <dd className="text-gray-900">{formatMonto(solicitud.montoCotizado)}</dd>
-                <dt className="text-gray-400">Modalidad</dt>
-                <dd className="text-gray-900">
-                  {solicitud.modalidad === "PRIVADA" ? "Privada" : "Compartida"}
-                </dd>
               </>
             )}
             {montoSenia !== null && (

@@ -15,6 +15,9 @@ interface AcompanantesEditorProps {
   provinciasPorPais: Record<string, Provincia[]>;
   onNecesitaProvincias: (paisId: string) => void;
   fechaMaximaNacimiento: string;
+  onBlurCampo?: (index: number, campo: keyof PasajeroFormState) => void;
+  /** Tope de acompañantes; al alcanzarlo se deshabilita "Agregar acompañante". */
+  maximo?: number;
 }
 
 export function AcompanantesEditor({
@@ -25,8 +28,13 @@ export function AcompanantesEditor({
   provinciasPorPais,
   onNecesitaProvincias,
   fechaMaximaNacimiento,
+  onBlurCampo,
+  maximo,
 }: AcompanantesEditorProps) {
+  const alcanzoMaximo = maximo !== undefined && acompanantes.length >= maximo;
+
   function agregar() {
+    if (alcanzoMaximo) return;
     onChange([...acompanantes, crearPasajeroVacio(false)]);
   }
 
@@ -68,6 +76,7 @@ export function AcompanantesEditor({
             valores={acompanante}
             errores={errores[index] ?? {}}
             onChange={(valores) => actualizar(index, valores)}
+            onBlurCampo={onBlurCampo ? (campo) => onBlurCampo(index, campo) : undefined}
             paises={paises}
             provinciasDelPais={provinciasPorPais[acompanante.residenciaPaisId]}
             onNecesitaProvincias={onNecesitaProvincias}
@@ -80,11 +89,17 @@ export function AcompanantesEditor({
       <button
         type="button"
         onClick={agregar}
-        className="flex h-11 items-center gap-1.5 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 outline-none transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-gray-900"
+        disabled={alcanzoMaximo}
+        className="flex h-11 items-center gap-1.5 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 outline-none transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Plus size={16} aria-hidden="true" />
         Agregar acompañante
       </button>
+      {alcanzoMaximo && (
+        <p className="text-xs text-gray-500">
+          Llegaste al máximo de {maximo} acompañante{maximo === 1 ? "" : "s"} para esta reserva.
+        </p>
+      )}
     </div>
   );
 }

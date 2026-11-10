@@ -30,6 +30,8 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code?: string,
     public readonly field?: string,
+    /** Errores por campo que devuelve el backend: { "pasajeros.0.nombre": "mensaje" }. */
+    public readonly fields?: Record<string, string>,
   ) {
     super(message);
     this.name = "ApiError";
@@ -41,7 +43,7 @@ interface ApiSuccess<T> {
 }
 
 interface ApiFailure {
-  error: { message: string; code?: string; field?: string };
+  error: { message: string; code?: string; field?: string; fields?: Record<string, string> };
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -65,7 +67,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     if (body && "error" in body) {
-      throw new ApiError(body.error.message, response.status, body.error.code, body.error.field);
+      throw new ApiError(
+        body.error.message,
+        response.status,
+        body.error.code,
+        body.error.field,
+        body.error.fields,
+      );
     }
     throw new ApiError("Error de comunicación con el servidor", response.status);
   }

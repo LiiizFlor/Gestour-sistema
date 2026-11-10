@@ -213,6 +213,8 @@ async function crearSolicitudBase(
         servicioId: input.servicioId,
         fechaTentativa: input.fechaTentativa,
         cantidadPasajeros: input.cantidadPasajeros,
+        // La que eligió el turista; el administrativo puede cambiarla al cotizar.
+        modalidad: input.modalidad,
         origen: opciones.origen,
         estado: "PENDIENTE",
         creadaPorId: opciones.creadaPorId,

@@ -180,6 +180,14 @@ async function seedPaisesYProvincias() {
     });
   }
 
+  // Opción para turistas cuyo país no está en la lista. El backend la
+  // devuelve siempre al final del listado de países.
+  await prisma.pais.upsert({
+    where: { nombre: "Otro" },
+    update: {},
+    create: { nombre: "Otro" },
+  });
+
   const argentina = await prisma.pais.findUniqueOrThrow({
     where: { nombre: "Argentina" },
   });
