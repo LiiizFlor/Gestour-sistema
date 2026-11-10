@@ -6,6 +6,7 @@ import {
   confirmarSolicitudSchema,
   cotizarSolicitudSchema,
   crearSolicitudManualSchema,
+  pagoTotalSolicitudSchema,
   senarSolicitudSchema,
 } from "./solicitud.schema";
 import { validate } from "../../middlewares/validate.middleware";
@@ -28,6 +29,11 @@ router.patch("/:id", validate(actualizarSolicitudSchema), solicitudController.up
 router.patch("/:id/cotizar", validate(cotizarSolicitudSchema), solicitudController.cotizar);
 router.patch("/:id/cancelar", validate(cancelarSolicitudSchema), solicitudController.cancelar);
 router.patch("/:id/senar", validate(senarSolicitudSchema), solicitudController.senar);
+router.patch(
+  "/:id/pago-total",
+  validate(pagoTotalSolicitudSchema),
+  solicitudController.pagoTotal,
+);
 router.patch("/:id/pasajeros/:pasajeroId/baja", solicitudController.bajaPasajero);
 router.patch(
   "/:id/confirmar",

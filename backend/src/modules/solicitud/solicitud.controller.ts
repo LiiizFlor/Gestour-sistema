@@ -7,6 +7,7 @@ import {
   CotizarSolicitudInput,
   CrearSolicitudManualInput,
   CrearSolicitudPublicaInput,
+  PagoTotalSolicitudInput,
   SenarSolicitudInput,
   listSolicitudesQuerySchema,
 } from "./solicitud.schema";
@@ -105,6 +106,19 @@ export async function senar(req: Request, res: Response, next: NextFunction) {
     const solicitud = await solicitudService.senarSolicitud(
       req.params.id,
       req.body as SenarSolicitudInput,
+      req.user!.id,
+    );
+    res.status(200).json({ data: { solicitud } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function pagoTotal(req: Request, res: Response, next: NextFunction) {
+  try {
+    const solicitud = await solicitudService.registrarPagoTotal(
+      req.params.id,
+      req.body as PagoTotalSolicitudInput,
       req.user!.id,
     );
     res.status(200).json({ data: { solicitud } });

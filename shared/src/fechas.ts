@@ -12,10 +12,14 @@ function formatear(anio: number, mes: number, dia: number): string {
   return `${anio.toString().padStart(4, "0")}-${dosDigitos(mes)}-${dosDigitos(dia)}`;
 }
 
+/** Día calendario de un instante, en la zona horaria local de quien ejecuta. */
+export function fechaLocal(instante: Date): string {
+  return formatear(instante.getFullYear(), instante.getMonth() + 1, instante.getDate());
+}
+
 /** Fecha de hoy en la zona horaria local de quien ejecuta (navegador o servidor). */
 export function hoyLocal(): string {
-  const ahora = new Date();
-  return formatear(ahora.getFullYear(), ahora.getMonth() + 1, ahora.getDate());
+  return fechaLocal(new Date());
 }
 
 /** true si el string es una fecha de calendario real con formato YYYY-MM-DD. */

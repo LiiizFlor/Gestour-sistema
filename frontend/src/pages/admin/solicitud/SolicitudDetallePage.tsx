@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ArrowUpRight, Loader2, UserRound, UserX } from "lucide-react";
+import { calcularSaldoPendiente } from "@gestour/shared";
 import * as solicitudesApi from "../../../api/solicitudes";
 import { ApiError } from "../../../api/client";
 import { PasajeroDetalle, SolicitudDetalle } from "../../../types/solicitud";
@@ -18,7 +19,7 @@ import { CotizarModal } from "./CotizarModal";
 import { CancelarModal } from "./CancelarModal";
 import { ConfirmarPagoModal } from "./ConfirmarPagoModal";
 
-const TIPO_PAGO_LABELS = { SENIA: "Seña", SALDO: "Saldo" } as const;
+const TIPO_PAGO_LABELS = { SENIA: "Seña", SALDO: "Saldo", PAGO_TOTAL: "Pago total" } as const;
 
 function formatFechaHora(value: string): string {
   return new Date(value).toLocaleString("es-AR", {
@@ -129,9 +130,14 @@ export function SolicitudDetallePage() {
   const pasajerosActivos = solicitud.pasajeros.filter((p) => p.viaja).length;
 
   const montoSenia = solicitud.pagos.find((pago) => pago.tipo === "SENIA")?.monto ?? null;
+  // Saldo pendiente = monto cotizado − todos los pagos registrados (seña,
+  // saldo o pago total). Solo tiene sentido una vez que hubo algún pago.
   const saldoPendiente =
-    montoSenia !== null && solicitud.montoCotizado !== null
-      ? (Number(solicitud.montoCotizado) - Number(montoSenia)).toFixed(2)
+    solicitud.pagos.length > 0 && solicitud.montoCotizado !== null
+      ? calcularSaldoPendiente(
+          Number(solicitud.montoCotizado),
+          solicitud.pagos.map((pago) => Number(pago.monto)),
+        ).toFixed(2)
       : null;
 
   return (
@@ -177,6 +183,15 @@ export function SolicitudDetallePage() {
                 className="flex h-11 items-center justify-center gap-2 rounded-lg bg-orange-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-orange-600 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
               >
                 Registrar seña
+              </button>
+            )}
+            {puedeSenar && (
+              <button
+                type="button"
+                onClick={() => navigate(`/panel/solicitudes/${solicitud.id}/pago-total`)}
+                className="h-11 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 outline-none transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-gray-900"
+              >
+                Registrar pago total
               </button>
             )}
             {puedeConfirmar && (
@@ -233,6 +248,10 @@ export function SolicitudDetallePage() {
               <>
                 <dt className="text-gray-400">Monto de la seña</dt>
                 <dd className="text-gray-900">{formatMonto(montoSenia)}</dd>
+              </>
+            )}
+            {saldoPendiente !== null && (
+              <>
                 <dt className="text-gray-400">Saldo pendiente</dt>
                 <dd className="text-gray-900">{formatMonto(saldoPendiente)}</dd>
               </>

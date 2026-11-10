@@ -49,6 +49,10 @@ export function AppRoutes() {
           <Route path="/panel/solicitudes/nueva" element={<SolicitudNuevaPage />} />
           <Route path="/panel/solicitudes/:id/editar" element={<SolicitudEditarPage />} />
           <Route path="/panel/solicitudes/:id/senar" element={<SolicitudSenarPage />} />
+          <Route
+            path="/panel/solicitudes/:id/pago-total"
+            element={<SolicitudSenarPage modo="pago-total" />}
+          />
           <Route path="/panel/solicitudes/:id" element={<SolicitudDetallePage />} />
           <Route path="/panel/viajes" element={<ViajesPage />} />
           <Route path="/panel/viajes/:id" element={<ViajeDetallePage />} />

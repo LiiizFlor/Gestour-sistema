@@ -12,16 +12,37 @@ import { useToast } from "../../../hooks/useToast";
 import { Breadcrumb } from "../../../components/Breadcrumb";
 import { formatFecha } from "../../../utils/dates";
 import { formatMonto } from "../../../utils/montos";
+import {
+  fechaLocal,
+  hoyLocal,
+  MENSAJE_FECHA_ANTERIOR_COTIZACION,
+  validarFechaTransferencia,
+} from "@gestour/shared";
 import { FormField, inputClassName } from "../servicio/FormField";
 import { nombreTitular } from "./solicitud.labels";
 
-function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 type SeleccionViaje = string | "nuevo" | null;
 
-export function SolicitudSenarPage() {
+/**
+ * "senia": la solicitud cotizada pasa a Señada con un pago parcial.
+ * "pago-total": pasa directo a Confirmada porque el turista paga todo.
+ * El viaje y la asignación se eligen igual en los dos casos.
+ */
+export type ModoPagoInicial = "senia" | "pago-total";
+
+interface SolicitudSenarPageProps {
+  modo?: ModoPagoInicial;
+}
+
+// Día calendario local en que la solicitud pasó a Cotizada.
+function fechaCotizacion(solicitud: SolicitudDetalle): string | null {
+  const entradas = solicitud.historial.filter((entrada) => entrada.estado === "COTIZADA");
+  const ultima = entradas[entradas.length - 1];
+  return ultima ? fechaLocal(new Date(ultima.createdAt)) : null;
+}
+
+export function SolicitudSenarPage({ modo = "senia" }: SolicitudSenarPageProps) {
+  const esPagoTotal = modo === "pago-total";
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -32,6 +53,9 @@ export function SolicitudSenarPage() {
 
   const [montoSenia, setMontoSenia] = useState("");
   const [fechaPago, setFechaPago] = useState("");
+  // En pago total la fecha se valida en tiempo real: el error aparece al
+  // salir del campo y desaparece apenas el dato es válido.
+  const [fechaPagoTocada, setFechaPagoTocada] = useState(false);
 
   const [compartidos, setCompartidos] = useState<ViajeCompartidoDisponible[]>([]);
   const [isLoadingCompartidos, setIsLoadingCompartidos] = useState(false);
@@ -55,12 +79,26 @@ export function SolicitudSenarPage() {
     setLoadError(null);
     solicitudesApi
       .getSolicitud(id)
-      .then(({ solicitud: cargada }) => setSolicitud(cargada))
+      .then(({ solicitud: cargada }) => {
+        setSolicitud(cargada);
+        if (esPagoTotal && cargada.montoCotizado !== null) {
+          setMontoSenia(Number(cargada.montoCotizado).toFixed(2));
+        }
+      })
       .catch((err) => {
         setLoadError(err instanceof ApiError ? err.message : "No se pudo cargar la solicitud");
       })
       .finally(() => setIsLoading(false));
-  }, [id]);
+  }, [id, esPagoTotal]);
+
+  function errorFechaPagoTotal(fecha: string): string | null {
+    if (!solicitud) return null;
+    return validarFechaTransferencia(fecha, {
+      hoy: hoyLocal(),
+      minima: fechaCotizacion(solicitud),
+      mensajeMinima: MENSAJE_FECHA_ANTERIOR_COTIZACION,
+    });
+  }
 
   useEffect(() => {
     if (!solicitud || solicitud.modalidad !== "COMPARTIDA") return;
@@ -128,13 +166,21 @@ export function SolicitudSenarPage() {
     const montoCotizado = Number(solicitud.montoCotizado);
     const errors: Record<string, string> = {};
 
-    if (!montoSenia.trim() || Number.isNaN(monto) || monto <= 0) {
-      errors.montoSenia = "Ingresá un monto válido";
-    } else if (monto > montoCotizado) {
-      errors.montoSenia = "No puede superar el monto cotizado";
-    }
-    if (!fechaPago) {
-      errors.fechaPago = "Ingresá la fecha de la transferencia";
+    if (esPagoTotal) {
+      setFechaPagoTocada(true);
+      const errorFecha = errorFechaPagoTotal(fechaPago);
+      if (errorFecha) {
+        errors.fechaPago = errorFecha;
+      }
+    } else {
+      if (!montoSenia.trim() || Number.isNaN(monto) || monto <= 0) {
+        errors.montoSenia = "Ingresá un monto válido";
+      } else if (monto > montoCotizado) {
+        errors.montoSenia = "No puede superar el monto cotizado";
+      }
+      if (!fechaPago) {
+        errors.fechaPago = "Ingresá la fecha de la transferencia";
+      }
     }
 
     let viajeIdElegido: string | undefined;
@@ -155,27 +201,46 @@ export function SolicitudSenarPage() {
       return;
     }
 
+    const camposViaje = viajeIdElegido
+      ? { viajeId: viajeIdElegido }
+      : vehiculoId && conductorId
+        ? { vehiculoId, conductorId }
+        : {};
+
     setIsSubmitting(true);
     try {
-      const { solicitud: actualizada } = await solicitudesApi.senarSolicitud(solicitud.id, {
-        montoSenia: monto,
-        fechaPago,
-        ...(viajeIdElegido
-          ? { viajeId: viajeIdElegido }
-          : vehiculoId && conductorId
-            ? { vehiculoId, conductorId }
-            : {}),
-      });
-      showToast({
-        title: `Solicitud ${actualizada.codigo} señada`,
-        description: `${nombreTitular(actualizada.pasajeros)} · Monto señado: ${formatMonto(monto)}`,
-      });
-      navigate(`/panel/solicitudes/${actualizada.id}`);
+      if (esPagoTotal) {
+        const { solicitud: actualizada } = await solicitudesApi.registrarPagoTotal(solicitud.id, {
+          monto,
+          fechaPago,
+          ...camposViaje,
+        });
+        showToast({
+          title: `Solicitud ${actualizada.codigo} confirmada`,
+          description: `${nombreTitular(actualizada.pasajeros)} · Pago total: ${formatMonto(monto)}`,
+        });
+        navigate(`/panel/solicitudes/${actualizada.id}`);
+      } else {
+        const { solicitud: actualizada } = await solicitudesApi.senarSolicitud(solicitud.id, {
+          montoSenia: monto,
+          fechaPago,
+          ...camposViaje,
+        });
+        showToast({
+          title: `Solicitud ${actualizada.codigo} señada`,
+          description: `${nombreTitular(actualizada.pasajeros)} · Monto señado: ${formatMonto(monto)}`,
+        });
+        navigate(`/panel/solicitudes/${actualizada.id}`);
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         aplicarErrorBackend(err.field, err.message);
       } else {
-        setGeneralError("No se pudo registrar la seña. Intentá nuevamente.");
+        setGeneralError(
+          esPagoTotal
+            ? "No se pudo registrar el pago total. Intentá nuevamente."
+            : "No se pudo registrar la seña. Intentá nuevamente.",
+        );
       }
     } finally {
       setIsSubmitting(false);
@@ -211,7 +276,9 @@ export function SolicitudSenarPage() {
       <div className="flex flex-col items-center gap-3 py-24 text-center">
         <AlertCircle size={28} className="text-amber-500" aria-hidden="true" />
         <p className="text-sm text-gray-600">
-          Solo se puede registrar la seña de una solicitud cotizada.
+          {esPagoTotal
+            ? "Solo se puede registrar el pago total de una solicitud cotizada."
+            : "Solo se puede registrar la seña de una solicitud cotizada."}
         </p>
         <Link
           to={`/panel/solicitudes/${solicitud.id}`}
@@ -225,7 +292,16 @@ export function SolicitudSenarPage() {
 
   const montoCotizado = Number(solicitud.montoCotizado);
   const montoIngresado = Number(montoSenia);
-  const saldo = montoCotizado - (Number.isNaN(montoIngresado) ? 0 : montoIngresado);
+  const saldo = esPagoTotal
+    ? 0
+    : montoCotizado - (Number.isNaN(montoIngresado) ? 0 : montoIngresado);
+  // En pago total, el error en vivo (después de salir del campo) manda sobre
+  // el del último envío, para que desaparezca apenas el dato es válido.
+  const errorFechaPago = esPagoTotal
+    ? fechaPagoTocada
+      ? (errorFechaPagoTotal(fechaPago) ?? fieldErrors.fechaPago)
+      : undefined
+    : fieldErrors.fechaPago;
 
   return (
     <>
@@ -234,12 +310,12 @@ export function SolicitudSenarPage() {
           { label: "Panel", to: "/panel" },
           { label: "Solicitudes", to: "/panel/solicitudes" },
           { label: solicitud.codigo, to: `/panel/solicitudes/${solicitud.id}` },
-          { label: "Señar" },
+          { label: esPagoTotal ? "Pago total" : "Señar" },
         ]}
       />
 
       <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">
-        Registrar seña — {solicitud.codigo}
+        {esPagoTotal ? "Registrar pago total" : "Registrar seña"} — {solicitud.codigo}
       </h1>
 
       {generalError && (
@@ -253,36 +329,44 @@ export function SolicitudSenarPage() {
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-gray-900">Pago</h2>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField id="montoSenia" label="Monto de la seña" error={fieldErrors.montoSenia}>
+            <FormField
+              id="montoSenia"
+              label={esPagoTotal ? "Monto del pago" : "Monto de la seña"}
+              error={esPagoTotal ? fieldErrors.monto : fieldErrors.montoSenia}
+            >
               <input
                 id="montoSenia"
                 type="number"
                 min={0}
                 step="0.01"
                 value={montoSenia}
+                readOnly={esPagoTotal}
+                aria-readonly={esPagoTotal}
                 onChange={(event) => {
+                  if (esPagoTotal) return;
                   setMontoSenia(event.target.value);
                   setFieldErrors((prev) => ({ ...prev, montoSenia: "" }));
                 }}
-                className={inputClassName(!!fieldErrors.montoSenia)}
+                className={`${inputClassName(
+                  !!(esPagoTotal ? fieldErrors.monto : fieldErrors.montoSenia),
+                )}${esPagoTotal ? " cursor-not-allowed bg-gray-50 text-gray-600" : ""}`}
               />
             </FormField>
 
-            <FormField
-              id="fechaPago"
-              label="Fecha de transferencia"
-              error={fieldErrors.fechaPago}
-            >
+            <FormField id="fechaPago" label="Fecha de transferencia" error={errorFechaPago}>
               <input
                 id="fechaPago"
                 type="date"
-                max={hoyISO()}
+                max={hoyLocal()}
                 value={fechaPago}
                 onChange={(event) => {
                   setFechaPago(event.target.value);
                   setFieldErrors((prev) => ({ ...prev, fechaPago: "" }));
                 }}
-                className={inputClassName(!!fieldErrors.fechaPago)}
+                onBlur={() => {
+                  if (esPagoTotal) setFechaPagoTocada(true);
+                }}
+                className={inputClassName(!!errorFechaPago)}
               />
             </FormField>
           </div>
@@ -467,7 +551,7 @@ export function SolicitudSenarPage() {
             className="flex h-11 items-center gap-2 rounded-lg bg-orange-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-orange-600 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
-            Confirmar seña
+            {esPagoTotal ? "Confirmar pago" : "Confirmar seña"}
           </button>
         </div>
       </form>

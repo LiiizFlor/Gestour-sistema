@@ -68,6 +68,7 @@ enum EstadoViaje {
 enum TipoPago {
   SENIA
   SALDO
+  PAGO_TOTAL
 }
 
 model Usuario {
