@@ -7,7 +7,7 @@ import {
   MENSAJE_DOCUMENTO_REPETIDO,
   MENSAJE_TITULAR_SIN_ACOMPANANTES,
   validarCantidadPasajeros,
-  validarDocumento,
+  validarDni,
   validarEmail,
   validarFechaNacimiento,
   validarFechaTentativa,
@@ -78,11 +78,10 @@ function erroresDePasajero(
   p: PasajeroFormState,
   argentinaId: string | null,
 ): Partial<Record<CampoPasajero, ErrorCampo>> {
-  const esArgentino = p.nacionalidadPaisId ? p.nacionalidadPaisId === argentinaId : null;
   const errores: Partial<Record<CampoPasajero, ErrorCampo | null>> = {
     nombre: validarNombre(p.nombre, "nombre"),
     apellido: validarNombre(p.apellido, "apellido"),
-    dni: validarDocumento(p.dni, esArgentino),
+    dni: validarDni(p.dni),
     fechaNacimiento: validarFechaNacimiento(p.fechaNacimiento, {
       esTitular: p.esTitular,
       incompleta: p.fechaNacimientoIncompleta,

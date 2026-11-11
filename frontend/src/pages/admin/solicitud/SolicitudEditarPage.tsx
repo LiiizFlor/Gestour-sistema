@@ -15,6 +15,7 @@ import {
   PasajeroFormState,
 } from "../../publico/PasajeroCampos";
 import { AcompanantesEditor } from "../../publico/AcompanantesEditor";
+import { indicesDocumentoRepetido, MENSAJE_DOCUMENTO_REPETIDO, validarDni } from "@gestour/shared";
 
 function hoyISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -78,6 +79,14 @@ export function SolicitudEditarPage() {
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // DNI en tiempo real, con la regla de shared/. Un error de dato incompleto
+  // se muestra al salir del campo; el de carácter inválido, mientras se
+  // escribe. Un DNI tal como vino de la base (por ejemplo, un documento
+  // alfanumérico cargado antes de la regla nueva) muestra su error de entrada.
+  const [dniOriginales, setDniOriginales] = useState<Set<string>>(new Set());
+  const [dniTocados, setDniTocados] = useState<Set<number>>(new Set());
+  const [intentoGuardar, setIntentoGuardar] = useState(false);
+
   useEffect(() => {
     if (!id) return;
     setIsLoading(true);
@@ -94,6 +103,7 @@ export function SolicitudEditarPage() {
         setCantidadPasajeros(String(cargada.cantidadPasajeros));
 
         const pasajerosOrdenados = cargada.pasajeros.map(aPasajeroFormState);
+        setDniOriginales(new Set(pasajerosOrdenados.map((p) => p.dni)));
         const indiceTitular = pasajerosOrdenados.findIndex((p) => p.esTitular);
         setTitular(pasajerosOrdenados[indiceTitular] ?? null);
         setAcompanantes(pasajerosOrdenados.filter((_, i) => i !== indiceTitular));
@@ -126,6 +136,41 @@ export function SolicitudEditarPage() {
   const cantidadDeclarada = Number(cantidadPasajeros) || 0;
   const cantidadQueViajan = (titular?.viaja ? 1 : 0) + acompanantes.length;
   const coincideCantidad = cantidadDeclarada > 0 && cantidadQueViajan === cantidadDeclarada;
+
+  // Índice 0 = titular, 1..n = acompañantes, igual que en el payload.
+  const erroresDni = useMemo(() => {
+    const pasajeros = titular ? [titular, ...acompanantes] : [];
+    const repetidos = new Set(
+      indicesDocumentoRepetido(
+        pasajeros.map((p) => ({ documento: p.dni.trim(), cuenta: p.viaja || !p.esTitular })),
+      ),
+    );
+
+    let hayErrores = false;
+    const mensajes = pasajeros.map((p, indice) => {
+      const error = validarDni(p.dni);
+      if (error) {
+        hayErrores = true;
+        const visible =
+          error.inmediato ||
+          intentoGuardar ||
+          dniTocados.has(indice) ||
+          (p.dni !== "" && dniOriginales.has(p.dni));
+        return visible ? error.mensaje : undefined;
+      }
+      if (repetidos.has(indice)) {
+        hayErrores = true;
+        return MENSAJE_DOCUMENTO_REPETIDO;
+      }
+      return undefined;
+    });
+
+    return { mensajes, hayErrores };
+  }, [titular, acompanantes, intentoGuardar, dniTocados, dniOriginales]);
+
+  function tocarDni(indice: number) {
+    setDniTocados((prev) => (prev.has(indice) ? prev : new Set(prev).add(indice)));
+  }
 
   function limpiarErrores() {
     setErroresCampos({});
@@ -170,6 +215,12 @@ export function SolicitudEditarPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!solicitud || !titular || !coincideCantidad || isSubmitting) return;
+
+    setIntentoGuardar(true);
+    if (erroresDni.hayErrores) {
+      setErrorGeneral("Revisá los datos marcados en el formulario.");
+      return;
+    }
 
     limpiarErrores();
     setIsSubmitting(true);
@@ -295,8 +346,11 @@ export function SolicitudEditarPage() {
             <PasajeroCampos
               idPrefix="titular"
               valores={titular}
-              errores={erroresTitular}
+              errores={{ ...erroresTitular, dni: erroresDni.mensajes[0] }}
               onChange={setTitular}
+              onBlurCampo={(campo) => {
+                if (campo === "dni") tocarDni(0);
+              }}
               paises={paises}
               provinciasDelPais={provinciasPorPais[titular.residenciaPaisId]}
               onNecesitaProvincias={asegurarProvincias}
@@ -322,7 +376,13 @@ export function SolicitudEditarPage() {
             <AcompanantesEditor
               acompanantes={acompanantes}
               onChange={setAcompanantes}
-              errores={erroresAcompanantes}
+              errores={acompanantes.map((_, i) => ({
+                ...(erroresAcompanantes[i] ?? {}),
+                dni: erroresDni.mensajes[i + 1],
+              }))}
+              onBlurCampo={(index, campo) => {
+                if (campo === "dni") tocarDni(index + 1);
+              }}
               paises={paises}
               provinciasPorPais={provinciasPorPais}
               onNecesitaProvincias={asegurarProvincias}

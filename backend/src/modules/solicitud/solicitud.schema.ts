@@ -3,10 +3,15 @@ import {
   camposSolicitudReserva,
   crearSolicitudReservaSchema,
   hoyLocal,
+  indicesDocumentoRepetido,
+  MENSAJE_DNI_VACIO,
+  MENSAJE_DOCUMENTO_REPETIDO,
   MENSAJE_FECHA_TRANSFERENCIA_INVALIDA,
   MENSAJE_FECHA_TRANSFERENCIA_VACIA,
+  normalizarDni,
   normalizarSolicitudReserva,
   SolicitudReservaValidada,
+  validarDni,
   validarFechaTransferencia,
   validarSolicitudReserva,
   z as zShared,
@@ -27,7 +32,14 @@ function tieneDosDecimales(n: number): boolean {
 const pasajeroInputSchema = z.object({
   nombre: z.string().trim().min(1, "El nombre es obligatorio"),
   apellido: z.string().trim().min(1, "El apellido es obligatorio"),
-  dni: z.string().trim().min(1, "El DNI es obligatorio"),
+  // Misma regla del DNI argentino que el formulario de reserva (shared/).
+  dni: z
+    .string({ required_error: MENSAJE_DNI_VACIO })
+    .superRefine((dni, ctx) => {
+      const error = validarDni(dni);
+      if (error) ctx.addIssue({ code: z.ZodIssueCode.custom, message: error.mensaje });
+    })
+    .transform(normalizarDni),
   fechaNacimiento: z.coerce.date().refine((f) => f <= new Date(), {
     message: "La fecha de nacimiento no puede ser futura",
   }),
@@ -64,6 +76,17 @@ function validarPasajerosYCantidad(
     });
   }
 
+  const repetidos = indicesDocumentoRepetido(
+    data.pasajeros.map((p) => ({ documento: p.dni, cuenta: p.viaja || !p.esTitular })),
+  );
+  for (const indice of repetidos) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: MENSAJE_DOCUMENTO_REPETIDO,
+      path: ["pasajeros", indice, "dni"],
+    });
+  }
+
   const indiceTitular = data.pasajeros.findIndex((p) => p.esTitular);
   const titular = titulares[0];
   if (titular) {
@@ -95,7 +118,8 @@ const camposComunesSolicitud = z.object({
 
 // La solicitud de reserva (formulario público y carga manual desde el panel)
 // se valida con el esquema compartido con el frontend. Se arma por request
-// porque la regla del DNI necesita saber cuál es el id de Argentina.
+// porque la regla de la provincia de residencia necesita saber cuál es el id
+// de Argentina.
 function aNuevaSolicitud(datos: SolicitudReservaValidada) {
   return {
     ...datos,
@@ -123,7 +147,7 @@ export function crearSolicitudManualSchema(argentinaId: string | null) {
     .extend({ origen: zShared.enum(ORIGENES_MANUALES) })
     .superRefine((datos, ctx) => validarSolicitudReserva(datos, ctx, opciones))
     .transform((datos) => ({
-      ...aNuevaSolicitud(normalizarSolicitudReserva(datos, opciones)),
+      ...aNuevaSolicitud(normalizarSolicitudReserva(datos)),
       origen: datos.origen,
     }));
 }

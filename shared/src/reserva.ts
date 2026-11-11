@@ -9,7 +9,12 @@ import { esFechaValida, hoyLocal, sumarDias, sumarMeses } from "./fechas";
 
 export const MAX_PASAJEROS = 20;
 export const NOMBRE_MAX = 50;
-export const DOCUMENTO_MAX = 20;
+/**
+ * Largo máximo que admite el campo DNI mientras se escribe: 8 dígitos con
+ * puntos ocupan 10, y se deja margen para que un DNI de más dígitos llegue
+ * a mostrar el error de longitud en lugar de cortarse.
+ */
+export const DNI_MAX_CARACTERES = 15;
 export const EMAIL_MAX = 254;
 export const FECHA_NACIMIENTO_MINIMA = "1910-01-01";
 export const EDAD_MINIMA_TITULAR = 18;
@@ -68,47 +73,32 @@ export function validarNombre(valor: string, campo: CampoNombre): ErrorCampo | n
   return null;
 }
 
-// ── Documento ──────────────────────────────────────────────────────────────
+// ── DNI ────────────────────────────────────────────────────────────────────
 
-/**
- * `esArgentino`: true si la nacionalidad elegida es Argentina, false si es
- * cualquier otra (incluido "Otro"), null si todavía no se eligió.
- */
-export function validarDocumento(valor: string, esArgentino: boolean | null): ErrorCampo | null {
+// Todos los pasajeros cargan un DNI argentino, sin importar la nacionalidad
+// ni el país de residencia. Los puntos se aceptan y se quitan antes de
+// validar y guardar (30.123.456 → 30123456).
+
+export const MENSAJE_DNI_VACIO = "Ingresá tu DNI";
+export const MENSAJE_DNI_SOLO_NUMEROS = "El DNI solo puede contener números";
+export const MENSAJE_DNI_LONGITUD = "El DNI debe tener 7 u 8 números";
+export const MENSAJE_DNI_INVALIDO = "Ingresá un DNI válido";
+
+export function validarDni(valor: string): ErrorCampo | null {
   const texto = valor.trim();
 
-  if (texto === "") return alSalir("Ingresá tu documento");
+  if (texto === "") return alSalir(MENSAJE_DNI_VACIO);
 
-  if (esArgentino === null) {
-    // Sin nacionalidad todavía no se sabe qué regla aplica: solo se marcan
-    // los caracteres que ninguna de las dos reglas acepta.
-    if (!/^[A-Za-z0-9.]+$/.test(texto)) {
-      return inmediato("El documento solo puede contener letras y números");
-    }
-    return null;
-  }
-
-  if (esArgentino) {
-    const digitos = texto.replace(/\./g, "");
-    if (!/^\d*$/.test(digitos)) return inmediato("El DNI solo puede contener números");
-    if (digitos.length < 7 || digitos.length > 8) return alSalir("El DNI debe tener 7 u 8 números");
-    if (/^0+$/.test(digitos)) return alSalir("Ingresá un DNI válido");
-    return null;
-  }
-
-  if (!/^[A-Za-z0-9]+$/.test(texto)) {
-    return inmediato("El documento solo puede contener letras y números");
-  }
-  if (texto.length < 5 || texto.length > DOCUMENTO_MAX) {
-    return alSalir(`El documento debe tener entre 5 y ${DOCUMENTO_MAX} caracteres`);
-  }
+  const digitos = texto.replace(/\./g, "");
+  if (!/^\d*$/.test(digitos)) return inmediato(MENSAJE_DNI_SOLO_NUMEROS);
+  if (digitos.length < 7 || digitos.length > 8) return alSalir(MENSAJE_DNI_LONGITUD);
+  if (/^0+$/.test(digitos)) return alSalir(MENSAJE_DNI_INVALIDO);
   return null;
 }
 
-/** Forma en la que se guarda el documento: DNI sin puntos, extranjero en mayúsculas. */
-export function normalizarDocumento(valor: string, esArgentino: boolean): string {
-  const texto = valor.trim();
-  return esArgentino ? texto.replace(/\./g, "") : texto.toUpperCase();
+/** Forma en la que se guarda el DNI: sin espacios alrededor y sin puntos. */
+export function normalizarDni(valor: string): string {
+  return valor.trim().replace(/\./g, "");
 }
 
 // ── Fechas ─────────────────────────────────────────────────────────────────
@@ -269,9 +259,10 @@ export function maximoAcompanantes(titularViaja: boolean): number {
 }
 
 /**
- * Índices de pasajeros cuyo documento repite el de un pasajero anterior de la
- * misma reserva. El titular cuenta solo si viaja. Se comparan los documentos
- * ya normalizados (sin puntos, en mayúsculas).
+ * Índices de pasajeros cuyo DNI repite el de un pasajero anterior de la
+ * misma reserva. El titular cuenta solo si viaja. Se comparan sin puntos
+ * (30.123.456 y 30123456 son el mismo DNI) y en mayúsculas, por los
+ * documentos alfanuméricos que quedaron guardados de antes.
  */
 export function indicesDocumentoRepetido(
   pasajeros: { documento: string; cuenta: boolean }[],
@@ -327,7 +318,7 @@ export type SolicitudReservaEntrada = z.input<typeof camposSolicitudReserva>;
 type SolicitudReservaCruda = z.output<typeof camposSolicitudReserva>;
 
 export interface OpcionesReserva {
-  /** id del país "Argentina" en la tabla de países (decide la regla del DNI). */
+  /** id del país "Argentina" en la tabla de países (decide si se pide provincia). */
   argentinaId: string | null;
   /** Fecha de hoy "YYYY-MM-DD"; por defecto, la del reloj local. Para tests. */
   hoy?: string;
@@ -358,11 +349,9 @@ export function validarSolicitudReserva(
   }
 
   datos.pasajeros.forEach((p, i) => {
-    const esArgentino = p.nacionalidadPaisId ? p.nacionalidadPaisId === opciones.argentinaId : null;
-
     agregar(["pasajeros", i, "nombre"], validarNombre(p.nombre, "nombre"));
     agregar(["pasajeros", i, "apellido"], validarNombre(p.apellido, "apellido"));
-    agregar(["pasajeros", i, "dni"], validarDocumento(p.dni, esArgentino));
+    agregar(["pasajeros", i, "dni"], validarDni(p.dni));
     agregar(
       ["pasajeros", i, "fechaNacimiento"],
       validarFechaNacimiento(p.fechaNacimiento, { esTitular: p.esTitular, hoy }),
@@ -419,7 +408,7 @@ export function validarSolicitudReserva(
 }
 
 /** Datos ya validados, con los textos normalizados tal como se guardan. */
-export function normalizarSolicitudReserva(datos: SolicitudReservaCruda, opciones: OpcionesReserva) {
+export function normalizarSolicitudReserva(datos: SolicitudReservaCruda) {
   return {
     servicioId: datos.servicioId,
     fechaTentativa: datos.fechaTentativa,
@@ -428,7 +417,7 @@ export function normalizarSolicitudReserva(datos: SolicitudReservaCruda, opcione
     pasajeros: datos.pasajeros.map((p) => ({
       nombre: normalizarTexto(p.nombre),
       apellido: normalizarTexto(p.apellido),
-      dni: normalizarDocumento(p.dni, p.nacionalidadPaisId === opciones.argentinaId),
+      dni: normalizarDni(p.dni),
       fechaNacimiento: p.fechaNacimiento,
       telefono: p.esTitular ? normalizarTelefono(p.telefono) : null,
       email: p.esTitular ? normalizarEmail(p.email) : null,
@@ -447,7 +436,7 @@ export type SolicitudReservaValidada = ReturnType<typeof normalizarSolicitudRese
 export function crearSolicitudReservaSchema(opciones: OpcionesReserva) {
   return camposSolicitudReserva
     .superRefine((datos, ctx) => validarSolicitudReserva(datos, ctx, opciones))
-    .transform((datos) => normalizarSolicitudReserva(datos, opciones));
+    .transform((datos) => normalizarSolicitudReserva(datos));
 }
 
 /** Convierte los issues de Zod al formato `{ "pasajeros.0.nombre": "mensaje" }` (el primero por campo). */
