@@ -6,7 +6,7 @@ import {
   rangoFechaTentativa,
   SolicitudReservaEntrada,
   validarCantidadPasajeros,
-  validarDocumento,
+  validarDni,
   validarEmail,
   validarFechaNacimiento,
   validarFechaTentativa,
@@ -44,7 +44,7 @@ function titularValido() {
   };
 }
 
-function acompananteValido(dni = "AB12345") {
+function acompananteValido(dni = "25123456") {
   return {
     nombre: "Müller",
     apellido: "Ana-Laura",
@@ -110,36 +110,30 @@ describe("nombre y apellido", () => {
   });
 });
 
-describe("documento", () => {
-  it.each(["30123456", "30.123.456", "1234567"])("acepta el DNI argentino %s", (valor) => {
-    expect(validarDocumento(valor, true)).toBeNull();
+describe("DNI", () => {
+  it.each(["30123456", "30.123.456", "1234567", " 30123456 "])("acepta el DNI %j", (valor) => {
+    expect(validarDni(valor)).toBeNull();
   });
 
   it.each([
-    ["", "Ingresá tu documento"],
+    ["", "Ingresá tu DNI"],
+    ["   ", "Ingresá tu DNI"],
     ["30A23456", "El DNI solo puede contener números"],
+    ["AB12345", "El DNI solo puede contener números"],
+    ["30 123 456", "El DNI solo puede contener números"],
+    ["30-123-456", "El DNI solo puede contener números"],
     ["123456", "El DNI debe tener 7 u 8 números"],
-    ["123456789", "El DNI debe tener 7 u 8 números"],
+    ["301234567", "El DNI debe tener 7 u 8 números"],
     ["00000000", "Ingresá un DNI válido"],
-  ])("rechaza el DNI argentino %j", (valor, esperado) => {
-    expect(mensaje(validarDocumento(valor, true))).toBe(esperado);
+    ["0.000.000", "Ingresá un DNI válido"],
+  ])("rechaza el DNI %j", (valor, esperado) => {
+    expect(mensaje(validarDni(valor))).toBe(esperado);
   });
 
-  it.each(["AB12345", "p1234567", "12345"])("acepta el documento extranjero %s", (valor) => {
-    expect(validarDocumento(valor, false)).toBeNull();
-  });
-
-  it.each(["AB 12345", "AB-12345", "AB.12345"])("rechaza el documento extranjero %j", (valor) => {
-    expect(mensaje(validarDocumento(valor, false))).toBe(
-      "El documento solo puede contener letras y números",
-    );
-  });
-
-  it("vuelve a validar con la regla nueva si cambia la nacionalidad", () => {
-    expect(validarDocumento("AB12345", false)).toBeNull();
-    expect(mensaje(validarDocumento("AB12345", true))).toBe("El DNI solo puede contener números");
-    expect(validarDocumento("30.123.456", true)).toBeNull();
-    expect(validarDocumento("30.123.456", false)).not.toBeNull();
+  it("marca como inmediatos solo los caracteres inválidos", () => {
+    expect(validarDni("30A")?.inmediato).toBe(true);
+    expect(validarDni("123")?.inmediato).toBe(false);
+    expect(validarDni("")?.inmediato).toBe(false);
   });
 });
 
@@ -269,7 +263,7 @@ describe("esquema completo de la solicitud", () => {
   it("acepta una solicitud válida y normaliza los datos", () => {
     const resultado = schema.safeParse({
       ...solicitudValida(),
-      pasajeros: [{ ...titularValido(), nombre: "  María   José " }, acompananteValido("ab12345")],
+      pasajeros: [{ ...titularValido(), nombre: "  María   José " }, acompananteValido("25.123.456")],
     });
 
     expect(resultado.success).toBe(true);
@@ -279,7 +273,7 @@ describe("esquema completo de la solicitud", () => {
     expect(titular.dni).toBe("30123456");
     expect(titular.telefono).toBe("+543884123456");
     expect(titular.email).toBe("maria@gmail.com");
-    expect(acompanante.dni).toBe("AB12345");
+    expect(acompanante.dni).toBe("25123456");
     expect(acompanante.telefono).toBeNull();
     expect(resultado.data.cantidadPasajeros).toBe(2);
   });
@@ -323,12 +317,10 @@ describe("esquema completo de la solicitud", () => {
     expect(erroresPorCampo(resultado.error).cantidadPasajeros).toContain("declaraste 3");
   });
 
-  it("marca el documento repetido entre pasajeros", () => {
+  it("marca el DNI repetido entre pasajeros, comparado sin puntos", () => {
     const datos = solicitudValida();
-    datos.pasajeros = [
-      titularValido(),
-      { ...acompananteValido(), nacionalidadPaisId: ARGENTINA, dni: "30123456" },
-    ];
+    // El titular carga "30.123.456"; el acompañante, el mismo DNI sin puntos.
+    datos.pasajeros = [titularValido(), { ...acompananteValido(), dni: "30123456" }];
 
     const resultado = schema.safeParse(datos);
     expect(resultado.success).toBe(false);
@@ -343,19 +335,26 @@ describe("esquema completo de la solicitud", () => {
     datos.cantidadPasajeros = 1;
     datos.pasajeros = [
       { ...titularValido(), viaja: false },
-      { ...acompananteValido(), nacionalidadPaisId: ARGENTINA, dni: "30123456" },
+      { ...acompananteValido(), dni: "30123456" },
     ];
     expect(schema.safeParse(datos).success).toBe(true);
   });
 
-  it("aplica la regla de documento extranjero para la nacionalidad Otro", () => {
-    const datos = solicitudValida();
-    datos.pasajeros[1] = { ...acompananteValido(), nacionalidadPaisId: OTRO, dni: "AB 123" };
-    const resultado = schema.safeParse(datos);
+  it.each([
+    ["Chile", CHILE],
+    ["Otro", OTRO],
+  ])("exige DNI argentino aunque la nacionalidad sea %s", (_, paisId) => {
+    const valido = solicitudValida();
+    valido.pasajeros[1] = { ...acompananteValido(), nacionalidadPaisId: paisId, dni: "25123456" };
+    expect(schema.safeParse(valido).success).toBe(true);
+
+    const invalido = solicitudValida();
+    invalido.pasajeros[1] = { ...acompananteValido(), nacionalidadPaisId: paisId, dni: "AB12345" };
+    const resultado = schema.safeParse(invalido);
     expect(resultado.success).toBe(false);
     if (resultado.success) return;
     expect(erroresPorCampo(resultado.error)["pasajeros.1.dni"]).toBe(
-      "El documento solo puede contener letras y números",
+      "El DNI solo puede contener números",
     );
   });
 
@@ -364,7 +363,7 @@ describe("esquema completo de la solicitud", () => {
     datos.cantidadPasajeros = 21;
     datos.pasajeros = [
       titularValido(),
-      ...Array.from({ length: 20 }, (_, i) => acompananteValido(`AB${10000 + i}`)),
+      ...Array.from({ length: 20 }, (_, i) => acompananteValido(`${20000000 + i}`)),
     ];
     const resultado = schema.safeParse(datos);
     expect(resultado.success).toBe(false);

@@ -1,5 +1,5 @@
 import { ChangeEvent, FocusEvent, useEffect } from "react";
-import { DOCUMENTO_MAX, EMAIL_MAX, FECHA_NACIMIENTO_MINIMA, NOMBRE_MAX } from "@gestour/shared";
+import { DNI_MAX_CARACTERES, EMAIL_MAX, FECHA_NACIMIENTO_MINIMA, NOMBRE_MAX } from "@gestour/shared";
 import { Pais, Provincia } from "../../types/pais";
 import { FormField, inputClassName } from "./FormField";
 import { SelectPaisConBuscador } from "./SelectPaisConBuscador";
@@ -138,12 +138,12 @@ export function PasajeroCampos({
           />
         </FormField>
 
-        <FormField id={`${idPrefix}-dni`} label="DNI o documento" error={errores.dni}>
+        <FormField id={`${idPrefix}-dni`} label="DNI" error={errores.dni}>
           <input
             id={`${idPrefix}-dni`}
             type="text"
             autoComplete="off"
-            maxLength={DOCUMENTO_MAX}
+            maxLength={DNI_MAX_CARACTERES}
             {...texto("dni")}
           />
         </FormField>
