@@ -1,38 +1,50 @@
+import { Car, ImageOff } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ServicioResumenFila } from "../../types/servicio";
 import { formatDuracion } from "../../utils/duracion";
+import { urlImagen } from "../../utils/imagenes";
 
 export function TrasladoCard({ servicio }: { servicio: ServicioResumenFila }) {
+  const portada = servicio.imagenes[0];
+
   return (
     <Link
       to={`/traslados/${servicio.id}`}
-      className="group bg-surface-container-lowest rounded-xl border border-outline-variant/50 shadow-sm hover:border-primary hover:shadow-lg transition-all duration-300 p-6 flex items-center gap-5"
+      className="group block overflow-hidden rounded-xl border border-gray-200 bg-white transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
     >
-      {/* Ícono */}
-      <div className="flex-shrink-0 w-14 h-14 rounded-lg bg-[#FEF3EB] text-secondary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors duration-300">
-        <span className="material-symbols-outlined text-[30px]">directions_car</span>
+      {/* Contenedor de la imagen con altura equilibrada y el badge de auto */}
+      <div className="relative h-44 overflow-hidden bg-gray-100">
+        {portada ? (
+          <img
+            src={urlImagen(portada.rutaArchivo)}
+            alt=""
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-gray-300">
+            <ImageOff size={32} aria-hidden="true" />
+          </div>
+        )}
+        
+        {/* Etiqueta flotante indicando que es un traslado con su respectivo ícono */}
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-gray-900 shadow-sm backdrop-blur-sm">
+          <Car size={14} className="text-orange-600" aria-hidden="true" />
+          Traslado
+        </span>
       </div>
 
-      {/* Info */}
-      <div className="min-w-0 flex-1">
-        <h3 className="font-title-lg text-title-lg text-primary truncate group-hover:text-secondary transition-colors">
+      <div className="p-5">
+        <h3 className="font-volkhov text-lg font-semibold text-gray-900 transition-colors group-hover:text-orange-600">
           {servicio.nombre}
         </h3>
-        <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 flex items-center gap-1">
-          <span className="material-symbols-outlined text-[14px]">place</span>
-          <span className="truncate">{servicio.origen.nombre} → {servicio.destino.nombre}</span>
+        <p className="mt-1 text-sm text-gray-500">
+          {servicio.origen.nombre} → {servicio.destino.nombre}
         </p>
-        <p className="font-body-sm text-body-sm text-secondary mt-1.5 inline-flex items-center gap-1">
-          <span className="material-symbols-outlined text-[14px]">schedule</span>
-          {formatDuracion(servicio.duracionMinutos)}
-        </p>
-      </div>
 
-      {/* Flecha */}
-      <span className="flex-shrink-0 w-9 h-9 rounded-full border-2 border-primary text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors duration-300">
-        <span className="material-symbols-outlined text-[20px]">chevron_right</span>
-      </span>
+        <div className="mt-3 flex items-center gap-2">
+          <span className="text-sm text-gray-600">{formatDuracion(servicio.duracionMinutos)}</span>
+        </div>
+      </div>
     </Link>
   );
 }
-
