@@ -70,6 +70,15 @@ export interface SenarSolicitudInput {
   fechaViaje?: string;
 }
 
+export interface PagoTotalSolicitudInput {
+  monto: number;
+  fechaPago: string;
+  viajeId?: string;
+  vehiculoId?: string;
+  conductorId?: string;
+  fechaViaje?: string;
+}
+
 export interface ConfirmarSolicitudInput {
   montoSaldo: number;
   fechaPago: string;
@@ -179,7 +188,7 @@ export interface HistorialEstadoSolicitud {
 export interface PagoSolicitud {
   id: string;
   solicitudId: string;
-  tipo: "SENIA" | "SALDO";
+  tipo: "SENIA" | "SALDO" | "PAGO_TOTAL";
   monto: string;
   fecha: string;
   registradoPorId: string;

@@ -7,6 +7,7 @@ import {
   CrearSolicitudManualInput,
   ListSolicitudesParams,
   ListSolicitudesResponse,
+  PagoTotalSolicitudInput,
   ResumenSolicitudes,
   SenarSolicitudInput,
   SolicitudDetalle,
@@ -95,6 +96,13 @@ export function senarSolicitud(
   input: SenarSolicitudInput,
 ): Promise<{ solicitud: SolicitudDetalle }> {
   return apiClient.patch<{ solicitud: SolicitudDetalle }>(`/solicitudes/${id}/senar`, input);
+}
+
+export function registrarPagoTotal(
+  id: string,
+  input: PagoTotalSolicitudInput,
+): Promise<{ solicitud: SolicitudDetalle }> {
+  return apiClient.patch<{ solicitud: SolicitudDetalle }>(`/solicitudes/${id}/pago-total`, input);
 }
 
 export function confirmarSolicitud(

@@ -2,8 +2,12 @@ import { z } from "zod";
 import {
   camposSolicitudReserva,
   crearSolicitudReservaSchema,
+  hoyLocal,
+  MENSAJE_FECHA_TRANSFERENCIA_INVALIDA,
+  MENSAJE_FECHA_TRANSFERENCIA_VACIA,
   normalizarSolicitudReserva,
   SolicitudReservaValidada,
+  validarFechaTransferencia,
   validarSolicitudReserva,
   z as zShared,
 } from "@gestour/shared";
@@ -138,6 +142,74 @@ export const cotizarSolicitudSchema = z.object({
   }),
 });
 
+// Fecha de una transferencia como día calendario YYYY-MM-DD. "Futura" se
+// mide contra el día local del servidor, no contra el instante UTC: así
+// después de las 21 h de Argentina no se cuela la fecha de mañana. La
+// comparación contra la cotización o la seña vive en el servicio, que es
+// quien conoce esas fechas.
+const fechaTransferenciaSchema = z.preprocess(
+  emptyToUndefined,
+  z
+    .string({
+      required_error: MENSAJE_FECHA_TRANSFERENCIA_VACIA,
+      invalid_type_error: MENSAJE_FECHA_TRANSFERENCIA_INVALIDA,
+    })
+    .superRefine((fecha, ctx) => {
+      const mensaje = validarFechaTransferencia(fecha, {
+        hoy: hoyLocal(),
+        minima: null,
+        mensajeMinima: "",
+      });
+      if (mensaje) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: mensaje });
+      }
+    })
+    .transform((fecha) => new Date(`${fecha}T00:00:00.000Z`)),
+);
+
+// Lo que se elige del viaje al registrar el primer pago (seña o pago total):
+// el viaje nace en ese momento.
+const camposViaje = {
+  viajeId: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
+  vehiculoId: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
+  conductorId: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
+  fechaViaje: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
+};
+
+interface CamposViaje {
+  viajeId?: string;
+  vehiculoId?: string;
+  conductorId?: string;
+  fechaViaje?: Date;
+}
+
+function validarCamposViaje(data: CamposViaje, ctx: z.RefinementCtx): void {
+  if (data.viajeId) {
+    if (data.vehiculoId || data.conductorId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "No se asigna vehículo ni guía al sumarse a un viaje existente",
+        path: ["viajeId"],
+      });
+    }
+    if (data.fechaViaje) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "No se especifica fecha de viaje al sumarse a un viaje existente",
+        path: ["viajeId"],
+      });
+    }
+  }
+
+  if ((data.vehiculoId && !data.conductorId) || (!data.vehiculoId && data.conductorId)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "El vehículo y el guía se asignan juntos",
+      path: data.vehiculoId ? ["conductorId"] : ["vehiculoId"],
+    });
+  }
+}
+
 export const senarSolicitudSchema = z
   .object({
     montoSenia: z.coerce
@@ -147,46 +219,27 @@ export const senarSolicitudSchema = z
     fechaPago: z.coerce.date().refine((f) => f <= new Date(), {
       message: "La fecha de pago no puede ser futura",
     }),
-    viajeId: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
-    vehiculoId: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
-    conductorId: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
-    fechaViaje: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
+    ...camposViaje,
   })
-  .superRefine((data, ctx) => {
-    if (data.viajeId) {
-      if (data.vehiculoId || data.conductorId) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "No se asigna vehículo ni guía al sumarse a un viaje existente",
-          path: ["viajeId"],
-        });
-      }
-      if (data.fechaViaje) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "No se especifica fecha de viaje al sumarse a un viaje existente",
-          path: ["viajeId"],
-        });
-      }
-    }
+  .superRefine(validarCamposViaje);
 
-    if ((data.vehiculoId && !data.conductorId) || (!data.vehiculoId && data.conductorId)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "El vehículo y el guía se asignan juntos",
-        path: data.vehiculoId ? ["conductorId"] : ["vehiculoId"],
-      });
-    }
-  });
+export const pagoTotalSolicitudSchema = z
+  .object({
+    monto: z.coerce
+      .number({ invalid_type_error: "Ingresá el monto del pago" })
+      .positive("El monto del pago debe ser positivo")
+      .refine(tieneDosDecimales, "El monto del pago admite hasta dos decimales"),
+    fechaPago: fechaTransferenciaSchema,
+    ...camposViaje,
+  })
+  .superRefine(validarCamposViaje);
 
 export const confirmarSolicitudSchema = z.object({
   montoSaldo: z.coerce
-    .number()
+    .number({ invalid_type_error: "Ingresá el monto del saldo" })
     .positive("El monto del saldo debe ser positivo")
     .refine(tieneDosDecimales, "El monto del saldo admite hasta dos decimales"),
-  fechaPago: z.coerce.date().refine((f) => f <= new Date(), {
-    message: "La fecha de pago no puede ser futura",
-  }),
+  fechaPago: fechaTransferenciaSchema,
 });
 
 export const cancelarSolicitudSchema = z.object({
@@ -228,5 +281,6 @@ export type ActualizarSolicitudInput = z.infer<typeof actualizarSolicitudSchema>
 export type CotizarSolicitudInput = z.infer<typeof cotizarSolicitudSchema>;
 export type CancelarSolicitudInput = z.infer<typeof cancelarSolicitudSchema>;
 export type SenarSolicitudInput = z.infer<typeof senarSolicitudSchema>;
+export type PagoTotalSolicitudInput = z.infer<typeof pagoTotalSolicitudSchema>;
 export type ConfirmarSolicitudInput = z.infer<typeof confirmarSolicitudSchema>;
 export type ListSolicitudesQuery = z.infer<typeof listSolicitudesQuerySchema>;

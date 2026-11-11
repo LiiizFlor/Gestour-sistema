@@ -1,4 +1,11 @@
-import { EstadoSolicitud, OrigenSolicitud, Prisma, Solicitud } from "@prisma/client";
+import { EstadoSolicitud, OrigenSolicitud, Prisma, Solicitud, TipoPago } from "@prisma/client";
+import {
+  calcularSaldoPendiente,
+  fechaLocal,
+  MENSAJE_FECHA_ANTERIOR_COTIZACION,
+  MENSAJE_FECHA_ANTERIOR_SENIA,
+  mismoMonto,
+} from "@gestour/shared";
 import { prisma } from "../../lib/prisma";
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import * as viajeService from "../viaje/viaje.service";
@@ -11,6 +18,7 @@ import {
   CrearSolicitudManualInput,
   CrearSolicitudPublicaInput,
   ListSolicitudesQuery,
+  PagoTotalSolicitudInput,
   PasajeroInput,
   SenarSolicitudInput,
 } from "./solicitud.schema";
@@ -59,10 +67,11 @@ export interface ResumenSolicitudes {
 
 // Único lugar del módulo que conoce qué transiciones son válidas. CONFIRMADA
 // y CANCELADA son terminales: una vez pagado el saldo no hay vuelta atrás,
-// y una cancelada no revive.
+// y una cancelada no revive. COTIZADA → CONFIRMADA es el pago total: el
+// turista paga todo sin dejar seña.
 const TRANSICIONES_VALIDAS: Record<EstadoSolicitud, EstadoSolicitud[]> = {
   PENDIENTE: ["COTIZADA", "CANCELADA"],
-  COTIZADA: ["SENIADA", "CANCELADA"],
+  COTIZADA: ["SENIADA", "CONFIRMADA", "CANCELADA"],
   SENIADA: ["CONFIRMADA", "CANCELADA"],
   CONFIRMADA: [],
   CANCELADA: [],
@@ -518,7 +527,7 @@ async function sumarseAViajeExistente(
 // conductor, valida disponibilidad antes de asignarlos.
 async function crearViajeParaSolicitud(
   tx: Prisma.TransactionClient,
-  input: SenarSolicitudInput,
+  input: CamposViajeInput,
   solicitud: Solicitud,
 ): Promise<string> {
   const fechaViaje = input.fechaViaje ?? solicitud.fechaTentativa;
@@ -570,40 +579,47 @@ async function crearViajeParaSolicitud(
   return viaje.id;
 }
 
-export async function senarSolicitud(
+type CamposViajeInput = Pick<
+  SenarSolicitudInput,
+  "viajeId" | "vehiculoId" | "conductorId" | "fechaViaje"
+>;
+
+interface PrimerPago {
+  tipo: TipoPago;
+  monto: number;
+  fecha: Date;
+  destino: EstadoSolicitud;
+  /** Valida contra la solicitud releída dentro de la transacción. */
+  validar: (tx: Prisma.TransactionClient, solicitud: Solicitud) => Promise<void>;
+}
+
+// El primer pago de una solicitud cotizada (seña o pago total) es el que hace
+// nacer el viaje: privado y exclusivo, o compartido (nuevo o existente).
+// Ambos caminos comparten la misma lógica de viaje y asignación.
+async function registrarPrimerPago(
   id: string,
-  input: SenarSolicitudInput,
+  input: CamposViajeInput,
+  pago: PrimerPago,
   usuarioId: string,
-): Promise<SolicitudDetalle> {
-  const solicitud = await getSolicitudOrThrow(id);
-
-  if (solicitud.estado !== "COTIZADA") {
-    throw new ConflictError(`No se puede señar una solicitud en estado ${solicitud.estado}`);
-  }
-
-  if (input.montoSenia > solicitud.montoCotizado!.toNumber()) {
-    throw new ValidationError(
-      "El monto de la seña no puede superar el monto cotizado",
-      undefined,
-      "montoSenia",
-    );
-  }
-
-  if (input.viajeId && solicitud.modalidad === "PRIVADA") {
-    throw new ValidationError(
-      "Una solicitud privada no se suma a un viaje existente: se crea uno exclusivo",
-      undefined,
-      "viajeId",
-    );
-  }
-
+): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    // Lock de la fila: dos registros concurrentes sobre la misma solicitud
+    // (dos pestañas) no pueden crear dos viajes ni dos pagos.
+    await tx.$queryRaw`SELECT id FROM solicitud WHERE id = ${id} FOR UPDATE`;
+
     const solicitudTx = await tx.solicitud.findUnique({ where: { id } });
     if (!solicitudTx) {
       throw new NotFoundError("Solicitud no encontrada");
     }
-    if (solicitudTx.estado !== "COTIZADA") {
-      throw new ConflictError(`No se puede señar una solicitud en estado ${solicitudTx.estado}`);
+
+    await pago.validar(tx, solicitudTx);
+
+    if (input.viajeId && solicitudTx.modalidad === "PRIVADA") {
+      throw new ValidationError(
+        "Una solicitud privada no se suma a un viaje existente: se crea uno exclusivo",
+        undefined,
+        "viajeId",
+      );
     }
 
     const viajeId = input.viajeId
@@ -615,15 +631,109 @@ export async function senarSolicitud(
     await tx.pago.create({
       data: {
         solicitudId: id,
-        tipo: "SENIA",
-        monto: input.montoSenia,
-        fecha: input.fechaPago,
+        tipo: pago.tipo,
+        monto: pago.monto,
+        fecha: pago.fecha,
         registradoPorId: usuarioId,
       },
     });
 
-    await cambiarEstado(tx, solicitudTx, "SENIADA", usuarioId);
+    await cambiarEstado(tx, solicitudTx, pago.destino, usuarioId);
   });
+}
+
+export async function senarSolicitud(
+  id: string,
+  input: SenarSolicitudInput,
+  usuarioId: string,
+): Promise<SolicitudDetalle> {
+  await getSolicitudOrThrow(id);
+
+  await registrarPrimerPago(
+    id,
+    input,
+    {
+      tipo: "SENIA",
+      monto: input.montoSenia,
+      fecha: input.fechaPago,
+      destino: "SENIADA",
+      validar: async (_tx, solicitud) => {
+        if (solicitud.estado !== "COTIZADA") {
+          throw new ConflictError(`No se puede señar una solicitud en estado ${solicitud.estado}`);
+        }
+        if (input.montoSenia > solicitud.montoCotizado!.toNumber()) {
+          throw new ValidationError(
+            "El monto de la seña no puede superar el monto cotizado",
+            undefined,
+            "montoSenia",
+          );
+        }
+      },
+    },
+    usuarioId,
+  );
+
+  return getSolicitudById(id);
+}
+
+// Día calendario (YYYY-MM-DD) de una columna @db.Date: Prisma la devuelve
+// como medianoche UTC.
+function diaDeFechaDb(fecha: Date): string {
+  return fecha.toISOString().slice(0, 10);
+}
+
+// Día calendario local en que la solicitud pasó a COTIZADA. Las transiciones
+// son de avance único, así que hay a lo sumo una fila con ese estado.
+async function getFechaCotizacion(
+  tx: Prisma.TransactionClient,
+  solicitudId: string,
+): Promise<string | null> {
+  const entrada = await tx.historialEstadoSolicitud.findFirst({
+    where: { solicitudId, estado: "COTIZADA" },
+    orderBy: { createdAt: "desc" },
+  });
+  return entrada ? fechaLocal(entrada.createdAt) : null;
+}
+
+// Cotizada → Confirmada sin pasar por Señada: el turista paga el total de
+// una vez. Crea o asigna el viaje igual que la seña.
+export async function registrarPagoTotal(
+  id: string,
+  input: PagoTotalSolicitudInput,
+  usuarioId: string,
+): Promise<SolicitudDetalle> {
+  await getSolicitudOrThrow(id);
+
+  await registrarPrimerPago(
+    id,
+    input,
+    {
+      tipo: "PAGO_TOTAL",
+      monto: input.monto,
+      fecha: input.fechaPago,
+      destino: "CONFIRMADA",
+      validar: async (tx, solicitud) => {
+        if (solicitud.estado !== "COTIZADA") {
+          throw new ValidationError(
+            `Solo se puede registrar el pago total de una solicitud cotizada (está ${solicitud.estado})`,
+          );
+        }
+        const montoCotizado = solicitud.montoCotizado!.toNumber();
+        if (!mismoMonto(input.monto, montoCotizado)) {
+          throw new ValidationError(
+            `El monto del pago total tiene que ser igual al monto cotizado (${montoCotizado.toFixed(2)})`,
+            undefined,
+            "monto",
+          );
+        }
+        const fechaCotizacion = await getFechaCotizacion(tx, solicitud.id);
+        if (fechaCotizacion && diaDeFechaDb(input.fechaPago) < fechaCotizacion) {
+          throw new ValidationError(MENSAJE_FECHA_ANTERIOR_COTIZACION, undefined, "fechaPago");
+        }
+      },
+    },
+    usuarioId,
+  );
 
   return getSolicitudById(id);
 }
@@ -688,6 +798,8 @@ export async function confirmarSolicitud(
   }
 
   await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM solicitud WHERE id = ${id} FOR UPDATE`;
+
     const solicitudTx = await tx.solicitud.findUnique({ where: { id } });
     if (!solicitudTx) {
       throw new NotFoundError("Solicitud no encontrada");
@@ -699,19 +811,24 @@ export async function confirmarSolicitud(
     }
 
     const pagosExistentes = await tx.pago.findMany({ where: { solicitudId: id } });
-    const totalPagado = pagosExistentes.reduce((acc, pago) => acc + pago.monto.toNumber(), 0);
-    const totalConSaldo = totalPagado + input.montoSaldo;
-    const montoCotizado = solicitudTx.montoCotizado!.toNumber();
-    // Redondeamos a centavos para no arrastrar el error de precisión de
-    // punto flotante (0.1 + 0.2 !== 0.3) al comparar contra lo cotizado.
-    const diferencia = Math.round((totalConSaldo - montoCotizado) * 100) / 100;
+    const saldoPendiente = calcularSaldoPendiente(
+      solicitudTx.montoCotizado!.toNumber(),
+      pagosExistentes.map((pago) => pago.monto.toNumber()),
+    );
 
-    if (diferencia !== 0) {
-      const mensaje =
-        diferencia > 0
-          ? `El monto ingresado supera lo que falta pagar por ${diferencia.toFixed(2)}`
-          : `El monto ingresado es insuficiente: faltan ${Math.abs(diferencia).toFixed(2)}`;
-      throw new ConflictError(mensaje);
+    // El saldo se paga completo y de una sola vez: cualquier otro monto se
+    // rechaza, no hay pagos parciales.
+    if (!mismoMonto(input.montoSaldo, saldoPendiente)) {
+      throw new ValidationError(
+        `El monto del saldo tiene que ser igual al saldo pendiente (${saldoPendiente.toFixed(2)})`,
+        undefined,
+        "montoSaldo",
+      );
+    }
+
+    const senia = pagosExistentes.find((pago) => pago.tipo === "SENIA");
+    if (senia && diaDeFechaDb(input.fechaPago) < diaDeFechaDb(senia.fecha)) {
+      throw new ValidationError(MENSAJE_FECHA_ANTERIOR_SENIA, undefined, "fechaPago");
     }
 
     await tx.pago.create({
