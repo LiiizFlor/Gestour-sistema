@@ -31,6 +31,20 @@ const DATOS_VIAJE_INICIALES: DatosViajeValores = {
   modalidad: "",
 };
 
+// Los campos (PasajeroCampos, DatosViajeCampos, AcompanantesEditor,
+// SelectPaisConBuscador) se comparten con el panel, que mantiene su estilo.
+// El aspecto del ámbito público (bordes más redondeados y fondo gris claro
+// que se aclara al enfocar) se aplica acá, desde el contenedor del
+// formulario, sin tocar esos componentes.
+const ESTILO_CAMPOS_PUBLICO = [
+  "[&_input:not([type=checkbox])]:rounded-xl",
+  "[&_input:not([type=checkbox])]:bg-gray-50",
+  "[&_input:not([type=checkbox])]:focus:bg-white",
+  "[&_select]:rounded-xl",
+  "[&_select]:bg-gray-50",
+  "[&_select]:focus:bg-white",
+].join(" ");
+
 export function SolicitarReservaPage() {
   const { id } = useParams<{ id: string }>();
 
@@ -51,10 +65,19 @@ export function SolicitarReservaPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [solicitudCreada, setSolicitudCreada] = useState<SolicitudPublicaCreada | null>(null);
 
+  // Subir al tope al entrar a la página.
   useEffect(() => {
     if (!id) return;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     cargar(id);
   }, [id]);
+
+  // Subir al tope cuando se confirma la reserva.
+  useEffect(() => {
+    if (solicitudCreada) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
+  }, [solicitudCreada]);
 
   async function cargar(servicioId: string) {
     setIsLoading(true);
@@ -68,7 +91,7 @@ export function SolicitarReservaPage() {
       setPaises(listaPaises);
     } catch (err) {
       setErrorCarga(
-        err instanceof ApiError ? err.message : "No se pudo cargar la información de la excursión",
+        err instanceof ApiError ? err.message : "No se pudo cargar la información del servicio",
       );
     } finally {
       setIsLoading(false);
@@ -123,22 +146,24 @@ export function SolicitarReservaPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-3xl animate-pulse px-6 pt-24 sm:px-10">
+      <div className="mx-auto max-w-3xl animate-pulse px-6 pt-32 sm:px-10">
         <div className="h-4 w-32 rounded bg-gray-200" />
-        <div className="mt-6 h-20 rounded-xl bg-gray-200" />
-        <div className="mt-8 h-64 rounded-xl bg-gray-100" />
+        <div className="mt-6 h-20 rounded-2xl bg-gray-200" />
+        <div className="mt-8 h-64 rounded-3xl bg-gray-100" />
       </div>
     );
   }
 
   if (errorCarga || !servicio || !id) {
     return (
-      <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 px-6 pb-24 pt-32 text-center sm:px-10">
-        <AlertCircle size={28} className="text-red-500" aria-hidden="true" />
-        <p className="text-sm text-gray-600">{errorCarga ?? "No se encontró la excursión"}</p>
+      <div className="mx-auto flex min-h-[60vh] max-w-3xl flex-col items-center justify-center gap-4 px-6 text-center sm:px-10">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-50 shadow-lg shadow-red-500/10">
+          <AlertCircle size={40} className="text-red-500" aria-hidden="true" />
+        </div>
+        <p className="text-lg font-medium text-gray-700">{errorCarga ?? "No se encontró el servicio"}</p>
         <Link
           to="/"
-          className="mt-2 h-10 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 outline-none transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-gray-900"
+          className="mt-2 rounded-full bg-gray-900 px-8 py-3 text-sm font-bold text-white transition-all hover:scale-105 hover:bg-gray-800"
         >
           Volver al catálogo
         </Link>
@@ -146,39 +171,51 @@ export function SolicitarReservaPage() {
     );
   }
 
+  const esExcursion = servicio.tipo === "EXCURSION";
+  const tipoTexto = esExcursion ? "excursión" : "traslado";
+  const rutaDetalle = esExcursion ? `/excursiones/${id}` : `/traslados/${id}`;
+
   if (solicitudCreada) {
-    const mensajeWhatsapp = `Hola! Envié la solicitud ${solicitudCreada.codigo} para la excursión "${servicio.nombre}". Quería confirmar los detalles.`;
+    const mensajeWhatsapp = `Hola! Envié la solicitud ${solicitudCreada.codigo} para el ${tipoTexto} "${servicio.nombre}". Quería confirmar los detalles.`;
 
     return (
-      <div className="mx-auto flex max-w-xl flex-col items-center px-6 pb-24 pt-28 text-center sm:px-10">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
-          <CheckCircle2 size={32} className="text-emerald-600" aria-hidden="true" />
+      <div className="relative min-h-screen bg-slate-50 font-mulish flex items-center justify-center selection:bg-emerald-200 selection:text-emerald-900">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+          <div className="absolute inset-x-0 top-0 h-[500px] bg-gradient-to-b from-emerald-50/60 via-slate-50/60 to-transparent" />
+          <div className="absolute left-[10%] top-[10%] h-[500px] w-[500px] rounded-full bg-emerald-400/10 blur-[120px]" />
+          <div className="absolute right-[5%] bottom-[10%] h-[400px] w-[400px] rounded-full bg-blue-400/5 blur-[120px]" />
         </div>
-        <h1 className="mt-6 text-2xl font-bold text-gray-900 sm:text-3xl">¡Solicitud enviada!</h1>
-        <p className="mt-3 text-base text-gray-600">
-          Tu código de solicitud es{" "}
-          <span className="font-semibold text-gray-900">{solicitudCreada.codigo}</span>. Guardalo
-          para hacer referencia a él si nos escribís.
-        </p>
-        <p className="mt-2 text-sm text-gray-500">
-          La agencia va a contactarte por WhatsApp para confirmar disponibilidad y precio.
-        </p>
 
-        <a
-          href={buildWhatsappUrl(mensajeWhatsapp)}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 text-base font-medium text-white outline-none transition-colors hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-        >
-          Escribir por WhatsApp
-        </a>
+        <div className="relative z-10 mx-auto flex w-full max-w-lg flex-col items-center rounded-3xl bg-white/70 p-10 text-center shadow-2xl shadow-emerald-900/10 backdrop-blur-xl ring-1 ring-black/5 mx-6 sm:mx-10 animate-in fade-in zoom-in-95 duration-500">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-emerald-500 shadow-lg shadow-emerald-500/20">
+            <CheckCircle2 size={40} aria-hidden="true" />
+          </div>
+          <h1 className="font-volkhov mt-6 text-3xl font-bold text-gray-900 sm:text-4xl">¡Solicitud enviada!</h1>
+          <p className="mt-4 text-base leading-relaxed text-gray-600">
+            Tu código de reserva es{" "}
+            <span className="font-bold text-emerald-700">{solicitudCreada.codigo}</span>. Guardalo
+            para hacer referencia a él si nos escribís.
+          </p>
+          <p className="mt-2 text-sm text-gray-500">
+            La agencia va a contactarte por WhatsApp para confirmar disponibilidad y precio.
+          </p>
 
-        <Link
-          to={`/excursiones/${id}`}
-          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 outline-none transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-gray-900"
-        >
-          Volver a la excursión
-        </Link>
+          <a
+            href={buildWhatsappUrl(mensajeWhatsapp)}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-8 group flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white shadow-xl shadow-emerald-600/20 transition-all hover:-translate-y-1 hover:bg-emerald-700 hover:shadow-2xl hover:shadow-emerald-600/30 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+          >
+            Escribir por WhatsApp
+          </a>
+
+          <Link
+            to={rutaDetalle}
+            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-50 text-sm font-bold text-emerald-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
+          >
+            Volver al detalle
+          </Link>
+        </div>
       </div>
     );
   }
@@ -186,142 +223,159 @@ export function SolicitarReservaPage() {
   const portada = servicio.imagenes[0];
 
   return (
-    <div className="mx-auto max-w-3xl px-6 pb-24 pt-24 sm:px-10">
-      <Link
-        to={`/excursiones/${id}`}
-        className="inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition-colors hover:text-gray-900"
-      >
-        <ArrowLeft size={16} aria-hidden="true" />
-        Volver a la excursión
-      </Link>
+    <div className="relative min-h-screen bg-slate-50 font-mulish selection:bg-orange-200 selection:text-orange-900">
 
-      <h1 className="mt-4 text-2xl font-bold text-gray-900 sm:text-3xl">Solicitar reserva</h1>
-
-      <div className="mt-6 flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100">
-          {portada ? (
-            <img
-              src={urlImagen(portada.rutaArchivo)}
-              alt=""
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-gray-300">
-              <ImageOff size={20} aria-hidden="true" />
-            </div>
-          )}
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-base font-semibold text-gray-900">{servicio.nombre}</p>
-          <p className="truncate text-sm text-gray-500">
-            {servicio.origen.nombre} → {servicio.destino.nombre}
-          </p>
-          <p className="text-sm text-gray-600">{formatDuracion(servicio.duracionMinutos)}</p>
-        </div>
+      {/* Efectos desvanecidos de fondo */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        <div className="absolute inset-x-0 top-0 h-[500px] bg-gradient-to-b from-orange-100/60 via-slate-50/60 to-transparent" />
+        <div className="absolute right-[5%] top-20 h-[600px] w-[600px] rounded-full bg-orange-400/5 blur-[120px]" />
+        <div className="absolute left-[5%] top-96 h-[500px] w-[500px] rounded-full bg-rose-400/5 blur-[120px]" />
       </div>
 
-      {errorGeneral && (
-        <div className="mt-6 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <AlertCircle size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
-          {errorGeneral}
-        </div>
-      )}
+      <div className="relative z-10 mx-auto max-w-3xl px-6 pb-24 pt-28 sm:px-10 animate-in fade-in slide-in-from-bottom-8 duration-700">
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-10" noValidate>
-        <section>
-          <h2 className="text-lg font-semibold text-gray-900">Datos del viaje</h2>
-          <div className="mt-4">
-            <DatosViajeCampos
-              valores={datosViaje}
-              onChange={setDatosViaje}
-              errorDe={validacion.errorDe}
-              onBlurCampo={validacion.tocar}
-            />
-          </div>
-          <p className="mt-3 text-sm text-gray-500">
-            La fecha es tentativa: la agencia te va a contactar por WhatsApp para confirmar
-            disponibilidad y precio.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-lg font-semibold text-gray-900">Datos del titular</h2>
-          <div className="mt-4">
-            <PasajeroCampos
-              idPrefix="titular"
-              valores={titular}
-              errores={validacion.erroresPasajero("titular")}
-              onChange={setTitular}
-              onBlurCampo={(campo) => validacion.tocar(`titular.${campo}`)}
-              paises={paises}
-              provinciasDelPais={provinciasPorPais[titular.residenciaPaisId]}
-              onNecesitaProvincias={asegurarProvincias}
-              mostrarContacto
-              fechaMaximaNacimiento={hoyLocal()}
-            />
-          </div>
-
-          <label className="mt-4 flex items-center gap-2 text-sm text-gray-700">
-            <input
-              type="checkbox"
-              checked={titular.viaja}
-              onChange={(event) => setTitular({ ...titular, viaja: event.target.checked })}
-              aria-describedby={validacion.errorDe("titular.viaja") ? "titular-viaja-error" : undefined}
-              className="h-4 w-4 rounded border-gray-300 text-orange-500 focus-visible:ring-2 focus-visible:ring-gray-900"
-            />
-            El titular viaja
-          </label>
-          {validacion.errorDe("titular.viaja") && (
-            <p id="titular-viaja-error" role="alert" className="mt-1.5 text-xs text-red-600">
-              {validacion.errorDe("titular.viaja")}
-            </p>
-          )}
-        </section>
-
-        <section>
-          <h2 className="text-lg font-semibold text-gray-900">Acompañantes</h2>
-          <div className="mt-4">
-            <AcompanantesEditor
-              acompanantes={acompanantes}
-              onChange={setAcompanantes}
-              errores={acompanantes.map((_, i) => validacion.erroresPasajero(`acompanantes.${i}`))}
-              onBlurCampo={(index, campo) => validacion.tocar(`acompanantes.${index}.${campo}`)}
-              maximo={validacion.maximoAcompanantes}
-              paises={paises}
-              provinciasPorPais={provinciasPorPais}
-              onNecesitaProvincias={asegurarProvincias}
-              fechaMaximaNacimiento={hoyLocal()}
-            />
-          </div>
-          {validacion.errorDe("acompanantes") && (
-            <p role="alert" className="mt-2 text-xs text-red-600">
-              {validacion.errorDe("acompanantes")}
-            </p>
-          )}
-        </section>
-
-        <div
-          className={`flex items-center gap-2 rounded-lg border p-4 text-sm ${
-            coincideCantidad
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-amber-200 bg-amber-50 text-amber-700"
-          }`}
+        <Link
+          to={rutaDetalle}
+          className="inline-flex items-center gap-2 text-sm font-bold text-gray-500 transition-colors hover:text-orange-600"
         >
-          <Users size={16} className="flex-shrink-0" aria-hidden="true" />
-          {coincideCantidad
-            ? `Cargaste ${cantidadQueViajan} de ${cantidadDeclarada} pasajeros.`
-            : `Cargaste ${cantidadQueViajan} pasajero${cantidadQueViajan === 1 ? "" : "s"}, pero declaraste ${cantidadDeclarada || 0}. Ajustá la cantidad o los pasajeros para que coincidan.`}
+          <ArrowLeft size={16} aria-hidden="true" />
+          Volver al detalle
+        </Link>
+
+        <h1 className="font-volkhov mt-6 text-4xl font-bold text-gray-900 tracking-tight sm:text-5xl">Solicitar reserva</h1>
+
+        {/* Tarjeta de resumen del servicio */}
+        <div className="mt-8 flex items-center gap-5 rounded-3xl border border-white/60 bg-white/70 p-5 shadow-xl shadow-orange-900/5 backdrop-blur-xl ring-1 ring-black/5 transition-all hover:shadow-2xl hover:shadow-orange-900/10">
+          <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-2xl bg-gray-100 shadow-sm">
+            {portada ? (
+              <img
+                src={urlImagen(portada.rutaArchivo)}
+                alt=""
+                className="h-full w-full object-cover transition-transform duration-500 hover:scale-110"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-gray-300">
+                <ImageOff size={24} aria-hidden="true" />
+              </div>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-lg font-bold text-gray-900">{servicio.nombre}</p>
+            <p className="mt-1 truncate text-sm font-medium text-gray-500">
+              {servicio.origen.nombre} <span className="text-orange-400 mx-1">→</span> {servicio.destino.nombre}
+            </p>
+            <p className="mt-1 text-xs font-bold uppercase tracking-wider text-gray-400">{formatDuracion(servicio.duracionMinutos)}</p>
+          </div>
         </div>
 
-        <button
-          type="submit"
-          disabled={!validacion.esValido || isSubmitting}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-orange-500 text-base font-medium text-white outline-none transition-colors hover:bg-orange-600 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        {errorGeneral && (
+          <div className="mt-8 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm font-medium text-red-700 shadow-sm">
+            <AlertCircle size={20} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+            {errorGeneral}
+          </div>
+        )}
+
+        <form
+          onSubmit={handleSubmit}
+          className={`mt-10 space-y-8 ${ESTILO_CAMPOS_PUBLICO}`}
+          noValidate
         >
-          {isSubmitting && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
-          {isSubmitting ? "Enviando..." : "Enviar solicitud"}
-        </button>
-      </form>
+
+          <section className="rounded-[2rem] bg-white p-8 shadow-sm ring-1 ring-black/5">
+            <h2 className="font-volkhov text-2xl font-bold text-gray-900">Datos del viaje</h2>
+            <div className="mt-6">
+              <DatosViajeCampos
+                valores={datosViaje}
+                onChange={setDatosViaje}
+                errorDe={validacion.errorDe}
+                onBlurCampo={validacion.tocar}
+              />
+            </div>
+            <p className="mt-5 text-sm font-medium text-gray-500 leading-relaxed">
+              La fecha es tentativa: la agencia te va a contactar por WhatsApp para confirmar
+              disponibilidad y el precio final.
+            </p>
+          </section>
+
+          <section className="rounded-[2rem] bg-white p-8 shadow-sm ring-1 ring-black/5">
+            <h2 className="font-volkhov text-2xl font-bold text-gray-900">Datos del titular</h2>
+            <div className="mt-6">
+              <PasajeroCampos
+                idPrefix="titular"
+                valores={titular}
+                errores={validacion.erroresPasajero("titular")}
+                onChange={setTitular}
+                onBlurCampo={(campo) => validacion.tocar(`titular.${campo}`)}
+                paises={paises}
+                provinciasDelPais={provinciasPorPais[titular.residenciaPaisId]}
+                onNecesitaProvincias={asegurarProvincias}
+                mostrarContacto
+                fechaMaximaNacimiento={hoyLocal()}
+              />
+            </div>
+
+            <label className="mt-6 flex items-center gap-3 text-sm font-semibold text-gray-700 cursor-pointer w-max p-2 -ml-2 rounded-lg transition-colors hover:bg-gray-50">
+              <input
+                type="checkbox"
+                checked={titular.viaja}
+                onChange={(event) => setTitular({ ...titular, viaja: event.target.checked })}
+                aria-describedby={validacion.errorDe("titular.viaja") ? "titular-viaja-error" : undefined}
+                className="h-5 w-5 rounded-md border-gray-300 text-orange-500 focus-visible:ring-2 focus-visible:ring-orange-500"
+              />
+              El titular también viaja
+            </label>
+            {validacion.errorDe("titular.viaja") && (
+              <p id="titular-viaja-error" role="alert" className="mt-1.5 text-xs text-red-600">
+                {validacion.errorDe("titular.viaja")}
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-[2rem] bg-white p-8 shadow-sm ring-1 ring-black/5">
+            <h2 className="font-volkhov text-2xl font-bold text-gray-900">Acompañantes</h2>
+            <div className="mt-6">
+              <AcompanantesEditor
+                acompanantes={acompanantes}
+                onChange={setAcompanantes}
+                errores={acompanantes.map((_, i) => validacion.erroresPasajero(`acompanantes.${i}`))}
+                onBlurCampo={(index, campo) => validacion.tocar(`acompanantes.${index}.${campo}`)}
+                maximo={validacion.maximoAcompanantes}
+                paises={paises}
+                provinciasPorPais={provinciasPorPais}
+                onNecesitaProvincias={asegurarProvincias}
+                fechaMaximaNacimiento={hoyLocal()}
+              />
+            </div>
+            {validacion.errorDe("acompanantes") && (
+              <p role="alert" className="mt-2 text-xs text-red-600">
+                {validacion.errorDe("acompanantes")}
+              </p>
+            )}
+          </section>
+
+          <div
+            className={`flex items-center gap-3 rounded-2xl border p-5 text-sm font-semibold ${
+              coincideCantidad
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border-amber-200 bg-amber-50 text-amber-700"
+            }`}
+          >
+            <Users size={20} className="flex-shrink-0" aria-hidden="true" />
+            {coincideCantidad
+              ? `Cargaste ${cantidadQueViajan} de ${cantidadDeclarada} pasajeros.`
+              : `Cargaste ${cantidadQueViajan} pasajero${cantidadQueViajan === 1 ? "" : "s"}, pero declaraste ${cantidadDeclarada || 0}. Ajustá la cantidad o los pasajeros para que coincidan.`}
+          </div>
+
+          <button
+            type="submit"
+            disabled={!validacion.esValido || isSubmitting}
+            className="group flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gray-900 text-base font-bold text-white shadow-xl shadow-gray-900/20 transition-all hover:-translate-y-1 hover:bg-gray-800 hover:shadow-2xl hover:shadow-gray-900/30 focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+          >
+            {isSubmitting && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
+            {isSubmitting ? "Enviando..." : "Enviar solicitud"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
