@@ -132,6 +132,24 @@ El archivo `.env` no se sube al repositorio.
 
 Son credenciales de desarrollo. Hay que cambiarlas o eliminarlas antes de publicar el sistema.
 
+### Acceso al panel administrativo
+
+El panel no tiene enlace desde la vista pública. Con el frontend levantado, entrar a http://localhost:5173/login e iniciar sesión con alguno de los usuarios de prueba. Al ingresar se llega a `/panel`.
+
+| Ruta | Contenido |
+|---|---|
+| `/` | Inicio público |
+| `/excursiones` y `/traslados` | Catálogos públicos, con detalle y solicitud de reserva |
+| `/login` | Inicio de sesión del personal |
+| `/panel` | Inicio del panel |
+| `/panel/servicios` | Catálogo de excursiones y traslados |
+| `/panel/lugares` | Lugares y paradas |
+| `/panel/conductores` y `/panel/vehiculos` | Flota y personal |
+| `/panel/solicitudes` | Solicitudes de reserva, cotización, seña y pago total |
+| `/panel/viajes` | Viajes |
+| `/panel/notificaciones` | Notificaciones |
+| `/panel/reportes` | Reportes (solo `PROPIETARIO`) |
+
 > **Atención:** cada vez que se ejecuta el seed se borran todas las solicitudes existentes y se vuelven a generar las de demostración. No correrlo sobre una base con reservas reales.
 
 ## Equipo
